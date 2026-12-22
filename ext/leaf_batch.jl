@@ -74,8 +74,9 @@ end
 function _pack!(group, batch, trials, common)
     (; indices, buffers) = group
     shared = true
+    buffers.samples[1] = common
     env = first(batch).environment
-    for (j, i) in enumerate(indices)
+    @inbounds for (j, i) in enumerate(indices)
         row = batch[i]
         photo, law = trials[i]
         s = row.status
@@ -83,12 +84,17 @@ function _pack!(group, batch, trials, common)
         values = (photo.status.aPPFD, s.Ra_SW_f, s.sky_fraction, s.d, ψ)
         # Keep uncertain measurements and dual numbers on the scalar path.
         all(x -> x isa Union{Integer,LeafFloat}, values) || return nothing
-        buffers.rows[j] = _leaf_values(values...)
-        same = row.environment === env
-        shared &= same
-        weather = same ? common : _sample(row)
-        isnothing(weather) && return nothing
-        buffers.samples[j] = weather
+        buffers.rows[j] = @inline _leaf_values(values...)
+        if row.environment !== env
+            # Only materialize the weather column when samples diverge.
+            if shared
+                fill!(buffers.samples, common)
+                shared = false
+            end
+            weather = _sample(row)
+            isnothing(weather) && return nothing
+            buffers.samples[j] = weather
+        end
     end
     return shared
 end
