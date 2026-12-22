@@ -6,8 +6,8 @@ include("scene.jl")
 const EXT = Base.get_extension(PlantBiophysics, :PlantBiophysicsMetalExt)
 
 function device_stage(n)
-    # Isolate a packed array, leaving the same upload, dispatch, synchronization,
-    # download and scatter as in the actual Monteith method.
+    # Use the same reusable buffers, dispatch and synchronization as the
+    # homogeneous Monteith batch, starting with packed inputs.
     lights = (0., 250., 900., 1600.)
     env = Atmosphere(T=25., Wind=1.5, P=101.3, Rh=0.65, duration=Hour(1))
     inputs = map(1:n) do i
@@ -15,18 +15,17 @@ function device_stage(n)
         EXT._leaf_input(Monteith(maxiter=100), Fvcb(α=0.24), Medlyn(0.03, 12.),
             env, light, 0.45light, 0.8, 0.03, -1.0)
     end
-    output = Vector{typeof(EXT.EMPTY_LEAF)}(undef, n)
-    indices = collect(1:n)
+    buffers = EXT._buffers(eltype(inputs), n)
     constants = EXT._leaf_constants(PlantMeteo.Constants())
-    EXT._compute!(output, inputs, indices, constants)
+    EXT._compute!(buffers, inputs, constants)
     samples = map(1:9) do i
         start = time_ns()
         for _ in 1:4
-            EXT._compute!(output, inputs, indices, constants)
+            EXT._compute!(buffers, inputs, constants)
         end
         (time_ns() - start) / 4e6
     end
-    @assert all(x -> all(isfinite, values(x)), output)
+    @assert all(x -> all(isfinite, values(x)), buffers.results)
     return sort(samples)[5]
 end
 

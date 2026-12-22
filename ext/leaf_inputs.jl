@@ -39,12 +39,23 @@ function _leaf_constants(c)
         Gbc_to_Gbₕ=_leaf_float(c.Gbc_to_Gbₕ), Gsc_to_Gsw=_leaf_float(c.Gsc_to_Gsw))
 end
 
-function _leaf_input(balance, photo, law, env, aPPFD, Ra_SW_f, sky_fraction, d, Ψₗ)
+function _leaf_tree(balance, photo, law)
     0 < balance.maxiter <= typemax(Int32) || throw(DomainError(balance.maxiter,
         "maxiter must be positive and exactly representable in the leaf output"))
     b = PB.Monteith(Int32(balance.aₛₕ), Int32(balance.aₛᵥ), _leaf_float(balance.ε),
         Int32(balance.maxiter), _leaf_float(balance.ΔT))
     m = PB.Fvcb(_float_fields(photo)...)
+    conductance = PSE.KernelModel(_leaf_law(law))
+    photosynthesis = PSE.KernelModel(m; stomatal_conductance=conductance)
+    return PSE.KernelModel(b; photosynthesis)
+end
+
+function _leaf_input(balance, photo, law, env, aPPFD, Ra_SW_f, sky_fraction, d, Ψₗ)
+    model = _leaf_tree(balance, photo, law)
+    return _leaf_input(model, env, aPPFD, Ra_SW_f, sky_fraction, d, law isa PB.Tuzet ? Ψₗ : nothing)
+end
+
+function _leaf_input(model, env, aPPFD, Ra_SW_f, sky_fraction, d, Ψₗ)
     e = (T=_leaf_float(env.T), Cₐ=_leaf_float(env.Cₐ), Rh=_leaf_float(env.Rh),
         P=_leaf_float(env.P), ε=_leaf_float(env.ε), Wind=_leaf_float(env.Wind),
         γ=_leaf_float(env.γ), VPD=_leaf_float(env.VPD), Δ=_leaf_float(env.Δ), ρ=_leaf_float(env.ρ))
@@ -54,8 +65,6 @@ function _leaf_input(balance, photo, law, env, aPPFD, Ra_SW_f, sky_fraction, d, 
     aPPFD >= 0 || throw(DomainError(aPPFD, "Photon irradiance must be nonnegative"))
     status = merge(EMPTY_LEAF, (; aPPFD=_leaf_float(aPPFD),
         Ra_SW_f=_leaf_float(Ra_SW_f), sky_fraction=_leaf_float(sky_fraction),
-        d=width, Ψₗ=law isa PB.Tuzet ? _leaf_float(Ψₗ) : 0f0))
-    conductance = PSE.KernelModel(_leaf_law(law))
-    photosynthesis = PSE.KernelModel(m; stomatal_conductance=conductance)
-    return (; model=PSE.KernelModel(b; photosynthesis), status, environment=e)
+        d=width, Ψₗ=isnothing(Ψₗ) ? 0f0 : _leaf_float(Ψₗ)))
+    return (; model, status, environment=e)
 end

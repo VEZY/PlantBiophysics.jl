@@ -59,6 +59,29 @@ end
     end
     compare_scene(medlyn; n=4, photo=FvcbIter(), device=false)
 
+    @testset "Reused buffers follow the current objects and inputs" begin
+        a, b = leaf_scene(medlyn; n=4), leaf_scene(medlyn; n=4)
+        reference = run!(a)
+        actual = run!(b; executor=PSE.GPU(), performance=true)
+        for (model, sim) in ((a, reference), (b, actual))
+            model_status(model, 2).aPPFD = 1000.
+            model_status(model, 2).Ra_SW_f = 450.
+            continue!(sim)
+        end
+        @test final_state(actual, 2).A ≈ final_state(reference, 2).A rtol=2e-4
+        for (model, sim) in ((a, reference), (b, actual))
+            remove_object!(model, 1)
+            register_object!(model, Object(5; scale=:Leaf, parent=:tree,
+                status=Status(aPPFD=500., Ra_SW_f=225., d=0.04, sky_fraction=0.5, Ψₗ=-1.)))
+            continue!(sim)
+        end
+        @test PSE.Advanced.runtime_performance(actual).counts[:scheduled_gpu_batches] == 3
+        for i in 2:5, name in keys(PSE.outputs_(Monteith()))
+            @test isapprox(getproperty(final_state(reference, i), name),
+                getproperty(final_state(actual, i), name); rtol=2e-4, atol=3e-4)
+        end
+    end
+
     # A heap-allocated trial status on Metal exhausted its device pool after
     # several launches. Reuse the same simulation for many more work items.
     @testset "Repeated work items keep their state private" begin

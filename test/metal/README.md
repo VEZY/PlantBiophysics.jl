@@ -27,7 +27,10 @@ inputs and the convergence threshold.
 ## Inspect the compiled calculation
 
 Run `include("inspect.jl")` to compile the three combinations and check
-that Metal emits one kernel entry per launch with no per-leaf heap allocation. Inspect the Apple intermediate
+that Metal emits one kernel entry per launch without a call to
+`gpu_gc_pool_alloc` in the Apple intermediate representation.
+This also compares all 14 outputs with `PlantSimEngine.kernel_step` on the
+CPU using the same Float32 inputs. Inspect the Apple intermediate
 representation with `InspectLeafKernel.inspect(law).air`.
 
 The batch adapter in `ext/leaf_batch.jl` resolves two local trials through
@@ -46,6 +49,14 @@ adapter packs Float32 parameters. PlantSimEngine runs the original Monteith
 Fvcb, which calls the chosen stomatal method. Both trials update the same
 state within the work item. The adapter checks every result and records
 the trials on the host before updating the live statuses.
+
+The adapter resolves both child models once per leaf and step. If a
+dependency cannot use the GPU, it returns `PSE.BatchUnavailable()` before
+launching a kernel or changing state. A homogeneous scheduled batch reuses
+its host arrays and Metal buffers in shared memory. The adapter checks each
+leaf's current model parameters before reusing the converted tree. It reads
+the current weather, light and other status values on every step. Trial
+views expire when the method returns.
 
 ## Change the conductance law
 
@@ -73,6 +84,8 @@ partially executed kernel.
 
 Run `include("runtests.jl")` to check two steps of output history for each law,
 the mixed scene, a parameter override, and scalar fallback with FvcbIter.
+The lifecycle test changes the irradiance, then replaces a leaf while
+keeping the number of objects fixed. It checks continued GPU execution.
 The last test advances 2,048 leaves for 64 steps to check repeated launches.
 The synthetic cases check agreement under four light levels including darkness.
 They do not establish accuracy across the full parameter or weather range.
@@ -90,3 +103,40 @@ inputs, transfers, synchronization and updating each leaf.
 The separate `packed_ms` measurement starts with the inputs already packed
 and ends with an array of device results on the host. It isolates the Metal
 work and transfers. Compare `cpu_ms` and `gpu_ms` for wall time in a simulation.
+
+## Time a mixed stand
+
+```julia
+include("agroforestry.jl")
+AgroforestryTiming.measure(12; repeats=1)
+map(AgroforestryTiming.measure, (10_000, 100_000))
+```
+
+This synthetic scene uses interleaved cacao, coffee and shade trees, with up
+to 256 leaves per plant. A shared `ConstantAbsorption` runs on the CPU and
+updates irradiance at each hour. The two crop species use Medlyn with
+different slopes and the shade trees use ConstantGs. The weather cycles
+through four combinations of light, humidity and temperature. The parameters
+illustrate coupling and have no species calibration or geometric shading.
+
+Two ordinary Monteith applications select the two call trees. The crop
+application selects `species=(:cacao, :coffee)` and the shade application
+selects `species=:shade`. This yields two GPU batches per step even when
+the object IDs alternate between species. A single application spanning
+alternating call trees may produce thousands of tiny contiguous batches.
+PlantSimEngine preserves the order of the application's targets.
+
+The default run measures the median of five warm four-hour cycles, in
+milliseconds per hour of simulation. Each executor gets a fresh scene.
+Scene construction, compilation, result checks and the instrumented run
+are outside the timer. The time includes the light model, preparation,
+device work, synchronization and updating the live leaf states.
+The largest scene can use several GB of memory.
+
+A separate cycle compares all 14 Monteith outputs for every leaf and
+hour with scalar Float64 results. Iteration counts must match. Floating
+point checks use `rtol=2e-4` and `atol=3e-4`, except for sensible heat
+near zero where cancellation in Float32 warrants an absolute tolerance
+of 0.001 W m⁻². The maximum absolute residual of `Rn - H - λE` must stay
+below 0.0001 W m⁻². The result includes the largest errors in assimilation
+and sensible heat, the residual and the number of GPU batches.

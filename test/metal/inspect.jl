@@ -11,8 +11,9 @@ function inspect(law)
     row = EXT._leaf_input(Monteith(maxiter=100), Fvcb(α=0.24), law, env,
         900., 405., 0.8, 0.03, -1.0)
     constants = EXT._leaf_constants(PlantMeteo.Constants())
-    rows = Metal.MtlArray([row])
-    results = similar(rows, typeof(EXT.EMPTY_LEAF))
+    buffers = EXT._buffers(typeof(row), 1)
+    rows, results = buffers.inputs, buffers.output
+    copyto!(rows, [row])
     names = Val(EXT.LEAF_OUTPUTS)
     io = IOBuffer()
     Metal.@device_code_air io=io PlantSimEngine.run_kernel!(results, rows, constants, names)
@@ -20,7 +21,11 @@ function inspect(law)
     kernels = filter(s -> startswith(s, "!air.kernel ="), split(air, '\n'))
     @assert length(kernels) == 1 && occursin(r"^!air.kernel = !\{!\d+\}$", only(kernels))
     @assert !occursin("gpu_gc_pool_alloc", air)
-    return (; result=only(Array(results)), air)
+    result = only(Array(results))
+    reference = PlantSimEngine.kernel_step(row.model, row.status, row.environment, constants, names)
+    @assert reference.iter == result.iter
+    @assert all(isapprox(reference[k], result[k]; rtol=2e-4, atol=3e-4) for k in EXT.LEAF_OUTPUTS)
+    return (; result, air)
 end
 
 function check()
