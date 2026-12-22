@@ -520,6 +520,15 @@ _fvcb_assimilation(VcMax, Vj, Γ, Cs, Rd, Km, TPU, g0, slope, gs_min) =
     _fvcb_assimilation(promote(VcMax, Vj, Γ, Cs, Rd, Km, TPU, g0, slope, gs_min))
 
 function _fvcb_assimilation(parameters::NTuple{10,T}) where {T<:Real}
+    A = _try_fvcb_assimilation(parameters)
+    isfinite(A) && return A
+    throw(DomainError((parameters[8], parameters[9], parameters[10]),
+        "Fvcb has no admissible finite coupled state; check the stomatal law and use a positive conductance for nonzero CO₂ flux."))
+end
+
+# Device code cannot throw. Share the entire solve and let each caller decide
+# when to report the absence of an admissible solution.
+function _try_fvcb_assimilation(parameters::NTuple{10,T}) where {T<:Real}
     VcMax, Vj, Γ, Cs, Rd, Km, TPU, g0, slope, gs_min = parameters
     # At zero light and zero respiration the stationary flux is zero even
     # with closed stomata. Ci = Cs is one admissible state when Cs >= Γ.
@@ -550,8 +559,7 @@ function _fvcb_assimilation(parameters::NTuple{10,T}) where {T<:Real}
         _coupled_candidate(A, parameters...) && (best = max(best, A))
         isfinite(best) && return best
     end
-    throw(DomainError((g0, slope, gs_min),
-        "Fvcb has no admissible finite coupled state; check the stomatal law and use a positive conductance for nonzero CO₂ flux."))
+    return oftype(float(Rd), NaN)
 end
 
 _fvcb_ci(Cs, A, gs) = _fvcb_ci(promote(Cs, A, gs))

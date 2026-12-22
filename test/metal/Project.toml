@@ -1,0 +1,15 @@
+[deps]
+Dates = "ade2ca70-3891-5945-98fb-dc099432e06a"
+KernelAbstractions = "63c18a36-062a-441e-b654-da1e3ab1ce7c"
+Metal = "dde4c033-4e86-420c-a63e-0dd931031962"
+PlantBiophysics = "7ae8fcfa-76ad-4ec6-9ea7-5f8f5e2d6ec9"
+PlantMeteo = "4630fe09-e0fb-4da5-a846-781cb73437b6"
+PlantSimEngine = "9a576370-710b-4269-adf9-4f603a9c6423"
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[sources]
+PlantBiophysics = {path = "../.."}
+PlantSimEngine = {url = "https://github.com/VirtualPlantLab/PlantSimEngine.jl", rev = "2601d005c2da4b3a8a56ec2106ef368951039cda"}
+
+[compat]
+julia = "1.12"
