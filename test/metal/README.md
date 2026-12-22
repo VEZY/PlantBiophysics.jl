@@ -24,6 +24,29 @@ Only the 14 Monteith outputs are written back. The kernel uses Float32
 throughout, even when the host model uses Float64. The error depends on the
 inputs and the convergence threshold.
 
+## Inspect the compiled calculation
+
+Run `include("inspect.jl")` to compile the three combinations and check
+that Metal emits one kernel entry per launch with no per-leaf heap allocation. Inspect the Apple intermediate
+representation with `InspectLeafKernel.inspect(law).air`.
+
+The batch adapter in `ext/leaf_batch.jl` resolves two local trials through
+PlantSimEngine and packs their parameters. In `ext/leaf_inputs.jl` the adapter
+constructs a tree with the call names used by the scientific methods.
+
+```julia
+stomata = PlantSimEngine.KernelModel(law)
+photo = PlantSimEngine.KernelModel(Fvcb(); stomatal_conductance=stomata)
+tree = PlantSimEngine.KernelModel(Monteith(); photosynthesis=photo)
+```
+
+This illustrates the tree before conversion to device precision. The actual
+adapter packs Float32 parameters. PlantSimEngine runs the original Monteith
+`run!` on a private status for each leaf. Its ordinary `run_call!` evaluates
+Fvcb, which calls the chosen stomatal method. Both trials update the same
+state within the work item. The adapter checks every result and records
+the trials on the host before updating the live statuses.
+
 ## Change the conductance law
 
 ```julia
@@ -50,6 +73,7 @@ partially executed kernel.
 
 Run `include("runtests.jl")` to check two steps of output history for each law,
 the mixed scene, a parameter override, and scalar fallback with FvcbIter.
+The last test advances 2,048 leaves for 64 steps to check repeated launches.
 The synthetic cases check agreement under four light levels including darkness.
 They do not establish accuracy across the full parameter or weather range.
 

@@ -288,7 +288,7 @@ function PlantSimEngine.run!(m::Fvcb, status, environment, constants=PlantMeteo.
 
     stomatal_model = PlantSimEngine.call_model(context, :stomatal_conductance)
     coupling = gs_coupling(stomatal_model, status, environment, constants, context)
-    status.A = _fvcb_assimilation(VcMax, Vⱼ, Γˢ, status.Cₛ, Rd, Km, m.TPURef,
+    status.A = _leaf_assimilation(context, VcMax, Vⱼ, Γˢ, status.Cₛ, Rd, Km, m.TPURef,
         coupling.g0, coupling.slope, coupling.gs_min)
 
     # Stomatal conductance (mol[CO₂] m-2 s-1)
@@ -515,6 +515,8 @@ end
         Vj * (Ci - Γ) / (Ci + 2Γ), 3TPU) - Rd
     return abs(A - expected) <= _coupled_tolerance(A, expected, Rd)
 end
+
+_leaf_assimilation(context, values...) = _fvcb_assimilation(values...)
 
 _fvcb_assimilation(VcMax, Vj, Γ, Cs, Rd, Km, TPU, g0, slope, gs_min) =
     _fvcb_assimilation(promote(VcMax, Vj, Γ, Cs, Rd, Km, TPU, g0, slope, gs_min))

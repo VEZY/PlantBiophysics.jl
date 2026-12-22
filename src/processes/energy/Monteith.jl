@@ -173,18 +173,18 @@ https://doi.org/10.1016/j.agrformet.2018.02.005.
 function PlantSimEngine.run!(model::Monteith, status, environment, constants=PlantMeteo.Constants(), context=nothing)
 
     # Initialisations
-    status.Tₗ = environment.T - 0.2
+    status.Tₗ = environment.T - _literal(environment.T, 0.2)
     Tₗ_new = zero(environment.T)
     status.Cₛ = environment.Cₐ
-    status.Dₗ = PlantMeteo.e_sat(status.Tₗ) - PlantMeteo.e_sat(environment.T) * environment.Rh
+    status.Dₗ = _leaf_esat(context, status.Tₗ) - _leaf_esat(context, environment.T) * environment.Rh
     γˢ = Rbₕ = Δ = zero(environment.T)
     status.Rn = status.Ra_SW_f
-    iter = 0
+    iter = zero(model.maxiter)
     # ?NB: We use iter = 0 and not 1 to get the right number of iterations at the end
-    # of the for loop, because we use iter += 1 at the end (so it increments once again)
+    # of the for loop, because we use iter += one(iter) at the end (so it increments once again)
 
     # Iterative resolution of the energy balance
-    for i in 1:model.maxiter
+    for i in one(model.maxiter):model.maxiter
 
         # Update A, Gₛ, Gₗw, Cᵢ on the shared status:
         # Monteith owns A, Gₛ, Gₗw, and Cᵢ; photosynthesis calls are unpublished trials.
@@ -198,10 +198,10 @@ function PlantSimEngine.run!(model::Monteith, status, environment, constants=Pla
         # Leaf-surface resistance to water vapour, including any cuticular
         # pathway. The gas-exchange call supplies Gₗw explicitly; Monteith does
         # not infer it from CO₂ conductance. A zero value means no water loss.
-        isfinite(status.Gₗw) && status.Gₗw >= zero(status.Gₗw) || throw(
-            DomainError(status.Gₗw, "Monteith requires finite Gₗw ≥ 0 from gas exchange or an explicit prescribed value"),
-        )
-        Rsᵥ = 1.0 / mol_to_ms(status.Gₗw, environment.T,
+        if !(isfinite(status.Gₗw) && status.Gₗw >= zero(status.Gₗw))
+            return _invalid_water_conductance(context, status)
+        end
+        Rsᵥ = 1 / mol_to_ms(status.Gₗw, environment.T,
             environment.P, constants.R, constants.K₀)
 
         # Re-computing the net radiation according to simulated leaf temperature:
@@ -225,7 +225,7 @@ function PlantSimEngine.run!(model::Monteith, status, environment, constants=Pla
         Rbₕ = 1 / status.Gbₕ
 
         # Leaf boundary resistance for water vapor (s m-1):
-        Rbᵥ = 1 / gbh_to_gbw(status.Gbₕ)
+        Rbᵥ = 1 / _leaf_gbw(context, status.Gbₕ, constants)
 
         # Leaf boundary conductance for CO₂ (mol[CO₂] m-2 s-1):
         status.Gbc = ms_to_mol(status.Gbₕ, environment.T, environment.P, constants.R, constants.K₀) /
@@ -254,9 +254,9 @@ function PlantSimEngine.run!(model::Monteith, status, environment, constants=Pla
         status.Tₗ = Tₗ_new
 
         # Vapour pressure difference between the surface and the saturation vapour pressure:
-        status.Dₗ = PlantMeteo.e_sat(status.Tₗ) - PlantMeteo.e_sat(environment.T) * environment.Rh
+        status.Dₗ = _leaf_esat(context, status.Tₗ) - _leaf_esat(context, environment.T) * environment.Rh
 
-        iter += 1
+        iter += one(iter)
     end
 
     status.H = sensible_heat(status.Rn, environment.VPD, γˢ, Rbₕ, environment.Δ, environment.ρ,
@@ -264,11 +264,7 @@ function PlantSimEngine.run!(model::Monteith, status, environment, constants=Pla
 
     status.iter = iter
 
-    @debug begin
-        if iter == model.maxiter
-            "`run!` algorithm did not converge. Please check the value."
-        end
-    end
+    _check_balance(context, iter, model.maxiter)
 
     # Transpiration (mol[H₂O] m-2 s-1):
     # ET = status.λE / environment.λ * constants.Mₕ₂ₒ
@@ -358,4 +354,18 @@ end
 
 function sensible_heat(Rn, VPD, γˢ, Rbₕ, Δ, ρ, aₛₕ)
     sensible_heat(Rn, VPD, γˢ, Rbₕ, Δ, ρ, aₛₕ, PlantMeteo.Constants().Cₚ)
+end
+
+
+_leaf_esat(context, T) = PlantMeteo.e_sat(T)
+_leaf_gbw(context, Gbₕ, constants) = gbh_to_gbw(Gbₕ)
+
+function _invalid_water_conductance(context, status)
+    throw(DomainError(status.Gₗw,
+        "Monteith requires finite Gₗw ≥ 0 from gas exchange or an explicit prescribed value"))
+end
+
+function _check_balance(context, iter, maxiter)
+    iter == maxiter && @debug "`run!` algorithm did not converge. Please check the value."
+    return nothing
 end

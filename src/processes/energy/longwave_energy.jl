@@ -15,7 +15,7 @@ Thermal infrared, *i.e.* longwave radiation emitted from a black body at tempera
 """
 function black_body(T, K₀, σ)
     Tₖ = T - K₀
-    σ * (Tₖ^4.0)
+    σ * Tₖ^4
 end
 
 function black_body(T)
@@ -115,7 +115,7 @@ Ra_LW_f * leaf_area
 Cengel, Y, et Transfer Mass Heat. 2003. A practical approach. New York, NY, USA: McGraw-Hill.
 """
 function net_longwave_radiation(T₁, T₂, ε₁, ε₂, F₁, K₀, σ)
-    (black_body(T₂, K₀, σ) - black_body(T₁, K₀, σ)) / (1.0 / ε₁ + 1.0 / ε₂ - 1.0) * F₁
+    (black_body(T₂, K₀, σ) - black_body(T₁, K₀, σ)) / (1 / ε₁ + 1 / ε₂ - 1) * F₁
 end
 
 function net_longwave_radiation(T₁, T₂, ε₁, ε₂, F₁)

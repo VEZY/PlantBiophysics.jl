@@ -5,15 +5,12 @@ const LeafLaw = Union{PB.Medlyn{<:LeafFloat},PB.ConstantGs{<:LeafFloat},PB.Tuzet
 # local, already available inputs. Delegate temporal resampling, other laws
 # and nonlocal calls to the normal PlantSimEngine execution path.
 function _leaf_models(row)
-    photosynthesis = PSE.call_targets(row.context, :photosynthesis)
-    length(photosynthesis) == 1 || return nothing
-    photo = only(photosynthesis)
-    photo.object_id == row.object_id && isempty(photo.temporal_inputs) || return nothing
+    photo = PSE.local_trial(row.context, :photosynthesis)
+    isnothing(photo) && return nothing
     photo.model isa PB.Fvcb{<:LeafFloat} || return nothing
-    length(photo.calls) == 1 && length(only(photo.calls)) == 1 || return nothing
-    law = only(only(photo.calls))
-    law.object_id == row.object_id && isempty(law.temporal_inputs) || return nothing
-    law.model isa LeafLaw && isempty(law.calls) || return nothing
+    law = PSE.local_trial(photo, :stomatal_conductance)
+    isnothing(law) && return nothing
+    law.model isa LeafLaw || return nothing
     return (; photo, law)
 end
 
@@ -45,34 +42,38 @@ function _pack(row, models)
 end
 
 function _compute!(results, rows, indices, constants)
-    # Use one concrete input layout per stomatal law, including when a
-    # per-object override changes the law within this Monteith application.
+    # A homogeneous vector gives the compiler the concrete child model types.
     T = typeof(rows[first(indices)])
     inputs = Metal.MtlArray(T[rows[i] for i in indices])
-    output = similar(inputs, Float32, (length(indices), length(LEAF_OUTPUTS)))
-    device = KernelAbstractions.get_backend(inputs)
-    _leaf_kernel!(device, 128)(output, inputs, constants; ndrange=length(indices))
-    KernelAbstractions.synchronize(device)
-    results[indices, :] = Array(output)
+    output = similar(inputs, typeof(EMPTY_LEAF))
+    PSE.run_kernel!(output, inputs, constants, Val(LEAF_OUTPUTS))
+    results[indices] = Array(output)
     return nothing
 end
 
 function PSE.run_batch!(batch::PSE.ModelBatch{<:PB.Monteith}, ::PSE.GPU)
-    rows = [_pack(row, _leaf_models(row)) for row in batch]
+    trials = map(_leaf_models, batch)
+    rows = map(_pack, batch, trials)
     groups = Dict{DataType,Vector{Int}}()
     for (i, input) in enumerate(rows)
         push!(get!(Vector{Int}, groups, typeof(input)), i)
     end
-    results = Matrix{Float32}(undef, length(batch), length(LEAF_OUTPUTS))
+    results = Vector{typeof(EMPTY_LEAF)}(undef, length(batch))
     constants = _leaf_constants(first(batch).constants)
     for indices in values(groups)
         _compute!(results, rows, indices, constants)
     end
-    # Check every group before publishing any value to a live Status.
-    all(isfinite, results) || throw(DomainError("Non-finite Monteith result on the GPU"))
-    for (i, row) in enumerate(batch), (j, name) in enumerate(LEAF_OUTPUTS)
-        value = results[i, j]
-        setproperty!(row.status, name, name === :iter ? Int(value) : value)
+    # Validate all rows before mutating stamps or publishing any value.
+    for (i, result) in enumerate(results)
+        all(isfinite, values(result)) || throw(DomainError(batch[i].object_id,
+            "Non-finite Monteith result on the GPU"))
+    end
+    for (row, trial, result) in zip(batch, trials, results)
+        PSE.record_trial!(trial.photo)
+        PSE.record_trial!(trial.law)
+        for name in LEAF_OUTPUTS
+            setproperty!(row.status, name, getproperty(result, name))
+        end
     end
     return nothing
 end

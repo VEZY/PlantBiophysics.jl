@@ -30,10 +30,10 @@ function gbₕ_free(Tₐ, Tₗ, d, Dₕ₀=PlantMeteo.Constants().Dₕ₀)
     zeroT = zero(Tₐ) # make it type stable
 
     if abs(Tₗ - Tₐ) > zeroT
-        Gr = 1.58e8 * d^3.0 * abs(Tₗ - Tₐ) # Grashof number (Monteith and Unsworth, 2013)
+        Gr = _literal(d, 1.58e8) * d^3 * abs(Tₗ - Tₐ) # Grashof number (Monteith and Unsworth, 2013)
         # !Note: Leuning et al. (1995) use 1.6e8 (eq. E4).
         # Leuning et al. (1995) eq. E3:
-        Gbₕ_free = 0.5 * get_Dₕ(Tₐ, Dₕ₀) * (Gr^0.25) / d
+        Gbₕ_free = _literal(Gr, 0.5) * get_Dₕ(Tₐ, Dₕ₀) * (Gr ^ _literal(Gr, 0.25)) / d
     else
         Gbₕ_free = zeroT
     end
@@ -64,7 +64,7 @@ photosynthesis, conductance and transpiration: scaling from leaves to canopies 
 Cell & Environment 18 (10): 1183‑1200.
 """
 function gbₕ_forced(Wind, d)
-    0.003 * sqrt(Wind / d)
+    _literal(Wind, 0.003) * sqrt(Wind / d)
 end
 
 
@@ -87,5 +87,5 @@ Monteith, John, et Mike Unsworth. 2013. Principles of environmental physics: pla
 animals, and the atmosphere. Academic Press. Paragraph 10.1.3.
 """
 function get_Dₕ(T, Dₕ₀=PlantMeteo.Constants().Dₕ₀)
-    Dₕ₀ * (1 + 0.007 * T)
+    Dₕ₀ * (1 + _literal(T, 0.007) * T)
 end

@@ -15,7 +15,7 @@ function device_stage(n)
         EXT._leaf_input(Monteith(maxiter=100), Fvcb(α=0.24), Medlyn(0.03, 12.),
             env, light, 0.45light, 0.8, 0.03, -1.0)
     end
-    output = Matrix{Float32}(undef, n, length(EXT.LEAF_OUTPUTS))
+    output = Vector{typeof(EXT.EMPTY_LEAF)}(undef, n)
     indices = collect(1:n)
     constants = EXT._leaf_constants(PlantMeteo.Constants())
     EXT._compute!(output, inputs, indices, constants)
@@ -26,7 +26,7 @@ function device_stage(n)
         end
         (time_ns() - start) / 4e6
     end
-    @assert all(isfinite, output)
+    @assert all(x -> all(isfinite, values(x)), output)
     return sort(samples)[5]
 end
 
