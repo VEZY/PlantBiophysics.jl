@@ -106,6 +106,48 @@ function measure(n; repeats=5)
         max_A_error, max_H_error, max_residual)
 end
 
+"""
+    AgroforestryTiming.growth(n; repeats=7, executor=PSE.GPU())
+
+Time the next step after registering or removing cacao organs. Each case
+uses four hours of the same weather cycle. Report medians in milliseconds
+at hours two and four, including the refresh and excluding the edits.
+"""
+function growth(n; repeats=7, executor=PSE.GPU())
+    isodd(repeats) && repeats > 0 || throw(ArgumentError("Use a positive odd repeat count"))
+    lengths = (0, 1, 1, 100)
+    sim = run!(scene(n, 1 + length(lengths) * (repeats + 1)); steps=4, executor)
+    elapsed = Array{Float64}(undef, repeats + 1, length(lengths), 2)
+    start = n + 1
+    for sample in 1:(repeats + 1)
+        for (case, count) in pairs(lengths)
+            ids = start:(start + count - 1)
+            start += count
+            continue!(sim)
+            for id in ids
+                organ = case == 2 ? Object(id; scale=:Branch, parent=-1, species=:cacao) :
+                    Object(id; scale=:Leaf, parent=-1, species=:cacao,
+                        status=Status(d=0.03, sky_fraction=0.8))
+                register_object!(sim.model, organ)
+            end
+            elapsed[sample, case, 1] = @elapsed continue!(sim)
+            if case >= 3
+                @assert isapprox(final_state(sim, first(ids)).A, final_state(sim, 1).A; atol=1e-4)
+            end
+            continue!(sim)
+            for id in ids
+                remove_object!(sim.model, id)
+            end
+            elapsed[sample, case, 2] = @elapsed continue!(sim)
+        end
+        sample == 1 && GC.gc()
+    end
+    median_ms(i, j) = 1000 * sort!(elapsed[2:end, i, j])[cld(repeats, 2)]
+    cases = (:unchanged, :branch, :leaf, :hundred_leaves)
+    return [(; case=cases[i], after_add_ms=median_ms(i, 1), after_remove_ms=median_ms(i, 2))
+            for i in eachindex(cases)]
+end
+
 function check_leaf(ref, result, i, t)
     for name in OUTPUTS
         a, b = ref[name], result[name]

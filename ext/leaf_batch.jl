@@ -23,44 +23,127 @@ end
 
 function _buffers(trees, weather)
     n = length(trees)
-    device(T) = Metal.MtlVector{T,Metal.SharedStorage}(undef, n)
-    models = copyto!(device(eltype(trees)), trees)
-    return (; models, rows=Vector{typeof(EMPTY_INPUT)}(undef, n), inputs=device(typeof(EMPTY_INPUT)),
-        samples=Vector{typeof(weather)}(undef, n), spatial=device(typeof(weather)),
-        output=device(typeof(EMPTY_LEAF)), results=Vector{typeof(EMPTY_LEAF)}(undef, n))
+    # Keep logical host lengths separate from device allocation sizes.
+    capacity = n + max(16, n ÷ 4)
+    device(T) = Metal.MtlVector{T,Metal.SharedStorage}(undef, capacity)
+    host(T) = sizehint!(Vector{T}(undef, n), capacity)
+    models = copyto!(device(eltype(trees)), 1, trees, 1, n)
+    return (; trees=sizehint!(trees, capacity), models,
+        rows=host(typeof(EMPTY_INPUT)), inputs=device(typeof(EMPTY_INPUT)),
+        samples=host(typeof(weather)), spatial=device(typeof(weather)),
+        output=device(typeof(EMPTY_LEAF)), results=host(typeof(EMPTY_LEAF)))
 end
 
 function _compute!(buffers, shared, constants)
     (; models, inputs, output) = buffers
-    copyto!(inputs, buffers.rows)
-    weather = shared ? first(buffers.samples) : copyto!(buffers.spatial, buffers.samples)
+    n = length(buffers.rows)
+    copyto!(inputs, 1, buffers.rows, 1, n)
+    weather = shared ? first(buffers.samples) : copyto!(buffers.spatial, 1, buffers.samples, 1, n)
     backend = KernelAbstractions.get_backend(inputs)
-    _leaf_kernel!(backend, 128)(output, models, inputs, weather, constants; ndrange=length(inputs))
+    _leaf_kernel!(backend, 128)(output, models, inputs, weather, constants; ndrange=n)
     KernelAbstractions.synchronize(backend)
-    return copyto!(buffers.results, output)
+    return copyto!(buffers.results, 1, output, 1, n)
 end
 
-# The engine invalidates the workspace with the scheduled plan. Store only
-# immutable converted parameters and numeric buffers, never a status or trial.
-function _workspace(batch, trials, weather)
-    for (row, (photo, law)) in zip(batch, trials)
+# Only convert new or rebound rows. Keep no statuses or trial handles here.
+function _new_groups(batch, trials, indices)
+    for i in indices
+        row = batch[i]
+        photo, law = trials[i]
         row.model isa PB.Monteith{<:LeafFloat,<:Integer} || return nothing
         photo.model isa PB.Fvcb{<:LeafFloat} || return nothing
         law.model isa LeafLaw || return nothing
         isbits((row.model, photo.model, law.model)) || return nothing
     end
-    trees = map((row, path) -> _leaf_tree(row.model, path[1].model, path[2].model), batch, trials)
-    if isconcretetype(eltype(trees))
-        return [(indices=eachindex(batch), buffers=_buffers(trees, weather))]
+    trees = map(indices) do i
+        _leaf_tree(batch[i].model, trials[i][1].model, trials[i][2].model)
     end
-    # Different concrete child types require separate launches. Keep the
-    # original indices for validation and write-back in application order.
+    if isconcretetype(eltype(trees))
+        return [(; indices, trees)]
+    end
+    # Distinct concrete child types need separate launches.
     groups = Dict{DataType,Vector{Int}}()
     for (i, tree) in enumerate(trees)
         push!(get!(Vector{Int}, groups, typeof(tree)), i)
     end
-    return [(; indices, buffers=_buffers(T[trees[i] for i in indices], weather))
-        for (T, indices) in groups]
+    return [(indices=indices[rows], trees=T[trees[i] for i in rows]) for (T, rows) in groups]
+end
+
+function _workspace(batch, trials, weather)
+    groups = _new_groups(batch, trials, collect(eachindex(batch)))
+    isnothing(groups) && return nothing
+    return [(indices=g.indices, buffers=_buffers(g.trees, weather)) for g in groups]
+end
+
+# indices maps a physical slot to the current logical row. A deletion makes
+# a hole, which can be filled from the tail without shifting the other trees.
+function _update_group!(group, current, fresh, weather)
+    (; indices, buffers) = group
+    trees = buffers.trees
+    tail = length(indices)
+    for p in eachindex(indices)
+        indices[p] = current[indices[p]]
+    end
+    n = count(!iszero, indices) + (isnothing(fresh) ? 0 : length(fresh.indices))
+    iszero(n) && return nothing
+    resize!(trees, max(tail, n))
+    resize!(indices, max(tail, n))
+    changed = Int[]
+    next = 1
+    for p in 1:n
+        p <= tail && !iszero(indices[p]) && continue
+        while tail > n && iszero(indices[tail])
+            tail -= 1
+        end
+        if tail > n
+            indices[p], trees[p] = indices[tail], trees[tail]
+            tail -= 1
+        else
+            indices[p], trees[p] = fresh.indices[next], fresh.trees[next]
+            next += 1
+        end
+        push!(changed, p)
+    end
+    resize!(indices, n)
+    resize!(trees, n)
+    n > length(buffers.models) && return (; indices, buffers=_buffers(trees, weather))
+    resize!(buffers.rows, n)
+    resize!(buffers.samples, n)
+    resize!(buffers.results, n)
+    # Transfer consecutive edits (typically an appended suffix) in one copy.
+    i = 1
+    while i <= length(changed)
+        start = stop = changed[i]
+        while i < length(changed) && changed[i + 1] == stop + 1
+            stop += 1
+            i += 1
+        end
+        copyto!(buffers.models, start, trees, start, stop - start + 1)
+        i += 1
+    end
+    return group
+end
+
+function _refresh_workspace(previous, sources, batch, trials, weather)
+    isnothing(previous) && return _workspace(batch, trials, weather)
+    rows = findall(iszero, sources)
+    additions = isempty(rows) ? () : _new_groups(batch, trials, rows)
+    isnothing(additions) && return nothing
+    current = zeros(Int, sum(g -> length(g.indices), previous))
+    for (i, old) in enumerate(sources)
+        iszero(old) || (current[old] = i)
+    end
+    pending = Dict{DataType,Any}(eltype(g.trees) => g for g in additions)
+    groups = NamedTuple[]
+    for group in previous
+        fresh = pop!(pending, eltype(group.buffers.trees), nothing)
+        updated = _update_group!(group, current, fresh, weather)
+        isnothing(updated) || push!(groups, updated)
+    end
+    for g in values(pending)
+        push!(groups, (indices=g.indices, buffers=_buffers(g.trees, weather)))
+    end
+    return length(groups) == 1 ? [only(groups)] : groups
 end
 
 function _sample(row)
@@ -105,7 +188,8 @@ function PSE.run_batch!(batch::PSE.ModelBatch{<:PB.Monteith}, ::PSE.GPU)
     isnothing(trials) && return PSE.BatchUnavailable()
     common = _sample(first(batch))
     isnothing(common) && return PSE.BatchUnavailable()
-    groups = PSE.batch_workspace!(batch, (:metal, Metal.device(), eltype(trials))) do
+    update = (previous, sources) -> _refresh_workspace(previous, sources, batch, trials, common)
+    groups = PSE.batch_workspace!(batch, (:metal, Metal.device()); update) do
         _workspace(batch, trials, common)
     end
     isnothing(groups) && return PSE.BatchUnavailable()
@@ -117,15 +201,20 @@ function _run_groups!(groups, batch, trials, common, constants)
     shared = map(group -> _pack!(group, batch, trials, common), groups)
     any(isnothing, shared) && return PSE.BatchUnavailable()
     for (group, uniform) in zip(groups, shared)
-        results = _compute!(group.buffers, uniform, constants)
-        for (i, result) in zip(group.indices, results)
-            all(isfinite, values(result)) || throw(DomainError(batch[i].object_id,
-                "Non-finite Monteith result on the GPU"))
-        end
+        _compute_and_validate!(group, batch, uniform, constants)
     end
     PSE.record_trials!(trials)
     for group in groups
         _write_results!(batch, group.indices, group.buffers.results)
+    end
+    return nothing
+end
+
+function _compute_and_validate!(group, batch, uniform, constants)
+    results = _compute!(group.buffers, uniform, constants)
+    for (i, result) in zip(group.indices, results)
+        all(isfinite, values(result)) || throw(DomainError(batch[i].object_id,
+            "Non-finite Monteith result on the GPU"))
     end
     return nothing
 end

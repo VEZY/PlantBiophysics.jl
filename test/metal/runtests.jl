@@ -70,6 +70,18 @@ function compare_scene(law; n=131, overrides=(), photo=Fvcb(α=0.24), device=tru
     return gpu
 end
 
+function leaf_cache(sim, name=:tree__energy_balance)
+    batch = only(b for b in sim.execution_plan.batches if b.application.id === name)
+    state = batch.context_state
+    group = only(state.workspace.buffers)
+    return (; group.buffers.models, group.buffers.rows, group.indices, state.local_trials.paths)
+end
+
+function new_leaf(id, parent=:tree)
+    return Object(id; scale=:Leaf, parent,
+        status=Status(aPPFD=500., Ra_SW_f=225., d=0.04, sky_fraction=0.5, Ψₗ=-1.))
+end
+
 @testset "Monteith energy balance on Metal" begin
     @test Metal.functional()
     @test !isnothing(Base.get_extension(PlantBiophysics, :PlantBiophysicsMetalExt))
@@ -96,6 +108,25 @@ end
             getproperty(final_state(cpu, i), name); atol=3e-4, rtol=2e-4)
     end
     compare_scene(medlyn; n=4, photo=FvcbIter(), device=false)
+
+    @testset "Growth only changes the affected template" begin
+        caches = map(name -> leaf_cache(mixed, name), (:a__energy_balance, :b__energy_balance, :c__energy_balance))
+        for sim in (cpu, mixed)
+            register_object!(sim.model, new_leaf(17, :a))
+            continue!(sim)
+        end
+        for (old, name) in zip(caches, (:a__energy_balance, :b__energy_balance, :c__energy_balance))
+            current = leaf_cache(mixed, name)
+            @test current.models === old.models
+            if name === :a__energy_balance
+                @test length(current.rows) == 9
+                @test all(i -> current.paths[i][1].owner === old.paths[i][1].owner, 1:8)
+            else
+                @test current.paths === old.paths
+            end
+        end
+        check_leaf_outputs(cpu, mixed, 1:17)
+    end
 
     @testset "Weather varies by leaf and step in the same batch" begin
         reference = run!(spatial_scene(medlyn); steps=0)
@@ -127,9 +158,13 @@ end
     end
 
     @testset "Reused buffers follow the current objects and inputs" begin
-        a, b = leaf_scene(medlyn; n=4), leaf_scene(medlyn; n=4)
+        overrides = (Override(object=4, application=:photosynthesis, model=Fvcb(VcMaxRef=90.)),)
+        a, b = leaf_scene(medlyn; n=4, overrides), leaf_scene(medlyn; n=4, overrides)
         reference = run!(a)
         actual = run!(b; executor=PSE.GPU(), performance=true)
+        initial = leaf_cache(actual)
+        capacity = length(initial.models)
+        @test capacity > 4
         for (model, sim) in ((a, reference), (b, actual))
             model_status(model, 2).aPPFD = 1000.
             model_status(model, 2).Ra_SW_f = 450.
@@ -138,15 +173,40 @@ end
         @test final_state(actual, 2).A ≈ final_state(reference, 2).A rtol=2e-4
         for (model, sim) in ((a, reference), (b, actual))
             remove_object!(model, 1)
-            register_object!(model, Object(5; scale=:Leaf, parent=:tree,
-                status=Status(aPPFD=500., Ra_SW_f=225., d=0.04, sky_fraction=0.5, Ψₗ=-1.)))
+            register_object!(model, new_leaf(7))
             continue!(sim)
         end
         @test PSE.Advanced.runtime_performance(actual).counts[:scheduled_gpu_batches] == 3
-        for i in 2:5, name in keys(PSE.outputs_(Monteith()))
-            @test isapprox(getproperty(final_state(reference, i), name),
-                getproperty(final_state(actual, i), name); rtol=2e-4, atol=3e-4)
+        @test leaf_cache(actual).models === initial.models
+        check_leaf_outputs(reference, actual, (2, 3, 4, 7))
+
+        # Move the overridden tail tree into a hole. Insert before the last
+        # logical row, then grow past capacity and check every active result.
+        for sim in (reference, actual)
+            remove_object!(sim.model, 3)
+            continue!(sim)
         end
+        @test leaf_cache(actual).models === initial.models
+        @test length(leaf_cache(actual).rows) == 3
+        check_leaf_outputs(reference, actual, (2, 4, 7))
+        for sim in (reference, actual)
+            register_object!(sim.model, new_leaf(6))
+            continue!(sim)
+        end
+        @test leaf_cache(actual).models === initial.models
+        check_leaf_outputs(reference, actual, (2, 4, 6, 7))
+        for sim in (reference, actual)
+            for i in 8:(capacity + 6)
+                register_object!(sim.model, new_leaf(i))
+            end
+            continue!(sim)
+        end
+        grown = leaf_cache(actual)
+        @test grown.models !== initial.models
+        @test length(grown.models) >= length(grown.rows) == capacity + 3
+        @test sort(grown.indices) == collect(eachindex(grown.rows))
+        @test PSE.Advanced.runtime_performance(actual).counts[:scheduled_gpu_batches] == 6
+        check_leaf_outputs(reference, actual, [2, 4, (6:(capacity + 6))...])
     end
 
     # A heap-allocated trial status on Metal exhausted its device pool after

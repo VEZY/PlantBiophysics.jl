@@ -53,8 +53,17 @@ the trials on the host before updating the live statuses.
 PlantSimEngine binds both child calls before stepping the simulation.
 On the first invocation of a scheduled batch, `PSE.local_trials` checks
 that each leaf can run the chain on its own local state. The engine
-retains these links and invalidates them with the batch workspace when
-the bindings change, including replacement at the same batch size.
+retains these links for surviving leaves. Adding a leaf to one template
+leaves other templates' workspaces intact. A replacement at the same batch
+size still receives its own parameters and local calls.
+
+Device arrays reserve 25% extra slots, with at least 16 spare slots.
+A host copy of the converted model trees lets the adapter fill a gap with
+a surviving leaf from the end of the array. The adapter tracks which leaf
+owns each slot and copies the changed ranges. Exceeding capacity allocates
+larger arrays and copies the active trees once. The kernel always launches
+one work item per active leaf. A full rebind without a reliable list of
+changed targets rebuilds the workspace.
 
 The adapter keeps immutable Float32 model trees on the device. Each step
 it reads irradiance, absorbed shortwave radiation, sky fraction, leaf
@@ -153,3 +162,20 @@ near zero where cancellation in Float32 warrants an absolute tolerance
 of 0.001 W m⁻². The maximum absolute residual of `Rn - H - λE` must stay
 below 0.0001 W m⁻². The result includes the largest errors in assimilation
 and sensible heat, the residual and the number of GPU batches.
+
+## Time a growing scene
+
+After loading `agroforestry.jl`, compare the same changes with both executors.
+
+```julia
+AgroforestryTiming.growth(10_000)
+AgroforestryTiming.growth(10_000; executor=nothing)
+```
+
+Each four-hour cycle adds organs before hour two and removes them before
+hour four. The unchanged cycle gives a baseline at the same light levels.
+The branch has no leaf model. The other cases add one or 100 cacao leaves.
+Each number is the median of seven warm calls to `continue!` for one hour.
+It includes the binding refresh and the simulation step. Registering and
+removing the objects themselves happens outside the timer. Compaction and
+updates to structural indices can still scale with the number of objects.
