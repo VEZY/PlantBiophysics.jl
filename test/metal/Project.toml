@@ -9,7 +9,7 @@ Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [sources]
 PlantBiophysics = {path = "../.."}
-PlantSimEngine = {url = "https://github.com/VirtualPlantLab/PlantSimEngine.jl", rev = "8cf0dee3d363490811099f1639fa13fa181d71c2"}
+PlantSimEngine = {url = "https://github.com/VirtualPlantLab/PlantSimEngine.jl", rev = "902ba3a091ceb0e147f89347728147d5ecc4a49e"}
 
 [compat]
 julia = "1.12"

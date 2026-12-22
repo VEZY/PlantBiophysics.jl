@@ -59,9 +59,8 @@ function sample_cycle(model, n, repeats, executor)
     continue!(sim; steps) # warm the same code used by each sample
     GC.gc()
     samples = map(1:repeats) do _
-        start = time_ns()
-        continue!(sim; steps)
-        (time_ns() - start) / (steps * 1e6)
+        sample = @timed continue!(sim; steps)
+        (; ms=1000 * sample.time / steps, bytes=sample.bytes / steps)
     end
     # Keep compact snapshots for just one full cycle, outside the timer.
     states = map(1:steps) do t
@@ -69,13 +68,14 @@ function sample_cycle(model, n, repeats, executor)
         @assert final_state(sim, 1).Ra_SW_f ≈ (0.8 + 0.2 * 1.1) * PAR[t]
         [NamedTuple{OUTPUTS}(final_state(sim, i)) for i in 1:n]
     end
-    return (; ms=sort!(samples)[cld(repeats, 2)], states)
+    median_of(field) = sort!(getproperty.(samples, field))[cld(repeats, 2)]
+    return (; ms=median_of(:ms), bytes=median_of(:bytes), states)
 end
 
 """
     AgroforestryTiming.measure(n; repeats=5)
 
-Median milliseconds per warm step for a synthetic stand. Each sample
+Median milliseconds and Julia heap bytes allocated per warm step. Each sample
 advances four hours with the same weather cycle. Check all 14 Monteith
 outputs at each hour on every leaf. Run e.g. `measure(12; repeats=1)`
 before `map(measure, (10_000, 100_000))` on a machine with enough memory.
@@ -102,6 +102,7 @@ function measure(n; repeats=5)
     batches = get(PSE.Advanced.runtime_performance(check).counts, :scheduled_gpu_batches, 0)
     @assert batches == 2 * length(PAR)
     return (; n, cpu_ms=cpu.ms, gpu_ms=gpu.ms, speedup=cpu.ms / gpu.ms,
+        cpu_bytes=cpu.bytes, gpu_bytes=gpu.bytes,
         checked_values=n * length(PAR) * length(OUTPUTS), gpu_batches=batches,
         max_A_error, max_H_error, max_residual)
 end

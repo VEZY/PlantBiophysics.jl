@@ -155,6 +155,10 @@ are outside the timer. The time includes the light model, preparation,
 device work, synchronization and updating the live leaf states.
 The largest scene can use several GB of memory.
 
+`cpu_bytes` and `gpu_bytes` report median Julia heap allocations per step
+for the same timed cycles. These counts exclude device memory. Compare
+them across scene sizes to detect per-leaf allocations on the host.
+
 A separate cycle compares all 14 Monteith outputs for every leaf and
 hour with scalar Float64 results. Iteration counts must match. Floating
 point checks use `rtol=2e-4` and `atol=3e-4`, except for sensible heat
