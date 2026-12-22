@@ -55,16 +55,23 @@ function _leaf_input(balance, photo, law, env, aPPFD, Ra_SW_f, sky_fraction, d, 
     return _leaf_input(model, env, aPPFD, Ra_SW_f, sky_fraction, d, law isa PB.Tuzet ? Ψₗ : nothing)
 end
 
-function _leaf_input(model, env, aPPFD, Ra_SW_f, sky_fraction, d, Ψₗ)
+function _leaf_weather(env)
     e = (T=_leaf_float(env.T), Cₐ=_leaf_float(env.Cₐ), Rh=_leaf_float(env.Rh),
         P=_leaf_float(env.P), ε=_leaf_float(env.ε), Wind=_leaf_float(env.Wind),
         γ=_leaf_float(env.γ), VPD=_leaf_float(env.VPD), Δ=_leaf_float(env.Δ), ρ=_leaf_float(env.ρ))
+    e.Wind >= 0 || throw(DomainError(env.Wind, "Wind speed must be nonnegative"))
+    return e
+end
+
+function _leaf_values(aPPFD, Ra_SW_f, sky_fraction, d, Ψₗ)
     width = _leaf_float(d)
     width > 0 || throw(DomainError(d, "Leaf width must be positive"))
-    e.Wind >= 0 || throw(DomainError(env.Wind, "Wind speed must be nonnegative"))
     aPPFD >= 0 || throw(DomainError(aPPFD, "Photon irradiance must be nonnegative"))
-    status = merge(EMPTY_LEAF, (; aPPFD=_leaf_float(aPPFD),
-        Ra_SW_f=_leaf_float(Ra_SW_f), sky_fraction=_leaf_float(sky_fraction),
-        d=width, Ψₗ=isnothing(Ψₗ) ? 0f0 : _leaf_float(Ψₗ)))
-    return (; model, status, environment=e)
+    return (; aPPFD=_leaf_float(aPPFD), Ra_SW_f=_leaf_float(Ra_SW_f),
+        sky_fraction=_leaf_float(sky_fraction), d=width, Ψₗ=isnothing(Ψₗ) ? 0f0 : _leaf_float(Ψₗ))
+end
+
+function _leaf_input(model, env, aPPFD, Ra_SW_f, sky_fraction, d, Ψₗ)
+    status = merge(EMPTY_LEAF, _leaf_values(aPPFD, Ra_SW_f, sky_fraction, d, Ψₗ))
+    return (; model, status, environment=_leaf_weather(env))
 end

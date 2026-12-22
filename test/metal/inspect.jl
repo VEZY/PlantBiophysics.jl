@@ -11,17 +11,17 @@ function inspect(law)
     row = EXT._leaf_input(Monteith(maxiter=100), Fvcb(α=0.24), law, env,
         900., 405., 0.8, 0.03, -1.0)
     constants = EXT._leaf_constants(PlantMeteo.Constants())
-    buffers = EXT._buffers(typeof(row), 1)
-    rows, results = buffers.inputs, buffers.output
-    copyto!(rows, [row])
+    buffers = EXT._buffers([row.model], row.environment)
+    buffers.rows[1] = NamedTuple{keys(EXT.EMPTY_INPUT)}(row.status)
+    buffers.samples[1] = row.environment
     names = Val(EXT.LEAF_OUTPUTS)
     io = IOBuffer()
-    Metal.@device_code_air io=io PlantSimEngine.run_kernel!(results, rows, constants, names)
+    Metal.@device_code_air io=io EXT._compute!(buffers, true, constants)
     air = String(take!(io))
     kernels = filter(s -> startswith(s, "!air.kernel ="), split(air, '\n'))
     @assert length(kernels) == 1 && occursin(r"^!air.kernel = !\{!\d+\}$", only(kernels))
     @assert !occursin("gpu_gc_pool_alloc", air)
-    result = only(Array(results))
+    result = only(buffers.results)
     reference = PlantSimEngine.kernel_step(row.model, row.status, row.environment, constants, names)
     @assert reference.iter == result.iter
     @assert all(isapprox(reference[k], result[k]; rtol=2e-4, atol=3e-4) for k in EXT.LEAF_OUTPUTS)

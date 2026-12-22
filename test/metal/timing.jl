@@ -15,13 +15,17 @@ function device_stage(n)
         EXT._leaf_input(Monteith(maxiter=100), Fvcb(α=0.24), Medlyn(0.03, 12.),
             env, light, 0.45light, 0.8, 0.03, -1.0)
     end
-    buffers = EXT._buffers(eltype(inputs), n)
+    buffers = EXT._buffers(getproperty.(inputs, :model), first(inputs).environment)
+    for (i, row) in enumerate(inputs)
+        buffers.rows[i] = NamedTuple{keys(EXT.EMPTY_INPUT)}(row.status)
+        buffers.samples[i] = row.environment
+    end
     constants = EXT._leaf_constants(PlantMeteo.Constants())
-    EXT._compute!(buffers, inputs, constants)
+    EXT._compute!(buffers, true, constants)
     samples = map(1:9) do i
         start = time_ns()
         for _ in 1:4
-            EXT._compute!(buffers, inputs, constants)
+            EXT._compute!(buffers, true, constants)
         end
         (time_ns() - start) / 4e6
     end

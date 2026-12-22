@@ -7,7 +7,7 @@ import Metal
 import KernelAbstractions
 
 # PlantSimEngine 0.15 and releases without batch execution stay scalar.
-if isdefined(PSE, :KernelModel) && isdefined(PSE, :BatchUnavailable)
+if isdefined(PSE, :local_trials) && isdefined(PSE, :kernel_step!)
     include("leaf_inputs.jl")
     include("leaf_batch.jl")
 end

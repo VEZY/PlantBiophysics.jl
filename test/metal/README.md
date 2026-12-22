@@ -50,13 +50,24 @@ Fvcb, which calls the chosen stomatal method. Both trials update the same
 state within the work item. The adapter checks every result and records
 the trials on the host before updating the live statuses.
 
-The adapter resolves both child models once per leaf and step. If a
-dependency cannot use the GPU, it returns `PSE.BatchUnavailable()` before
-launching a kernel or changing state. A homogeneous scheduled batch reuses
-its host arrays and Metal buffers in shared memory. The adapter checks each
-leaf's current model parameters before reusing the converted tree. It reads
-the current weather, light and other status values on every step. Trial
-views expire when the method returns.
+PlantSimEngine binds both child calls before stepping the simulation.
+On the first invocation of a scheduled batch, `PSE.local_trials` checks
+that each leaf can run the chain on its own local state. The engine
+retains these links and invalidates them with the batch workspace when
+the bindings change, including replacement at the same batch size.
+
+The adapter keeps immutable Float32 model trees on the device. Each step
+it reads irradiance, absorbed shortwave radiation, sky fraction, leaf
+width and, for Tuzet, leaf water potential. The kernel initializes the
+remaining status fields in private storage. A common weather sample is
+passed once to the whole launch. When weather varies across leaves the
+kernel reads an array of individual samples. This decision is made afresh
+on every step.
+
+If any leaf needs the scalar path, the adapter returns
+`PSE.BatchUnavailable()` before launching any group. After validating all
+outputs it records the two trials per leaf with `PSE.record_trials!`
+and writes the results into the original statuses.
 
 ## Change the conductance law
 
@@ -86,6 +97,8 @@ Run `include("runtests.jl")` to check two steps of output history for each law,
 the mixed scene, a parameter override, and scalar fallback with FvcbIter.
 The lifecycle test changes the irradiance, then replaces a leaf while
 keeping the number of objects fixed. It checks continued GPU execution.
+The spatial test changes two cells from shared to distinct weather and back.
+The Tuzet test changes leaf width, sky fraction and water potential together.
 The last test advances 2,048 leaves for 64 steps to check repeated launches.
 The synthetic cases check agreement under four light levels including darkness.
 They do not establish accuracy across the full parameter or weather range.
@@ -97,10 +110,10 @@ The CPU and GPU columns report median milliseconds per simulation step
 over nine samples of four steps each, alternating execution order.
 Each sample uses one `continue!(sim; steps=4)` call. Both paths use default
 output retention. The first compilation and initial scene preparation are
-excluded. The GPU path includes resolving the child models, packing the
-inputs, transfers, synchronization and updating each leaf.
+excluded. The GPU path includes checking the prepared links, packing the inputs,
+transfers, synchronization and updating each leaf.
 
-The separate `packed_ms` measurement starts with the inputs already packed
+The separate `packed_ms` measurement starts with resident model trees and packed inputs
 and ends with an array of device results on the host. It isolates the Metal
 work and transfers. Compare `cpu_ms` and `gpu_ms` for wall time in a simulation.
 
