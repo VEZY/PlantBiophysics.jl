@@ -2,7 +2,7 @@
 
 This suite adapts the coupled `Monteith`–`Fvcb`–`Medlyn` workload from
 [the PlantBiophysics paper's performance script](https://github.com/VEZY/PlantBiophysics-paper/blob/main/notebooks/performance/Fig5_PlantBiophysics_performance_noPluto.jl)
-to PlantSimEngine 0.15's `CompositeModel`, `Object`, and `ModelSpec` API.
+to the `CompositeModel`, `Object`, and `ModelSpec` API of PlantSimEngine 0.15 and 0.16.
 It uses deterministic synthetic daylight conditions and explicit physiological
 parameters. It measures PlantBiophysics performance; it does not reproduce the
 paper's comparisons against R or LeafGasExchange.
@@ -35,15 +35,16 @@ benchpkg --path=. --rev=BASELINE,dirty --script=benchmark/benchmarks.jl --add=Pl
 benchpkgtable --path=. --rev=BASELINE,dirty --input-dir=benchmark/results --mode=time,memory --ratio
 ```
 
-Replace `BASELINE` with a commit, tag, or branch using the PlantSimEngine 0.15
-API. The suite intentionally does not support the legacy `ModelList` API.
+Choose a `BASELINE` that supports the same engine version as the working tree.
+The example pins PlantSimEngine 0.15 for comparisons with PlantBiophysics 0.18.1.
+Use `PlantSimEngine@0.16` when both revisions support it.
 `--script` freezes this checkout's suite for both revisions. It bypasses
 automatic discovery of `benchmark/Project.toml`, so `--add` explicitly supplies
 the weather and engine dependencies. After committing the suite, replace
 `--script` and `--add` with `--bench-on=SUITE_COMMIT` to freeze both the suite
 and its benchmark dependency specification at that commit. AirspeedVelocity
-copies `Project.toml` and resolves dependencies for each revision; it does not
-copy a manifest.
+copies `Project.toml` and resolves dependencies for each revision. Check the
+resolved versions before attributing a timing change to PlantBiophysics.
 Use the same Julia version and thread count for comparisons. Do not tune
 `evals`: mutating simulations require the suite's `evals=1`.
 

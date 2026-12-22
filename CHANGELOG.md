@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Support PlantSimEngine 0.16 alongside 0.15 in simulations and benchmarks.
+  The documentation also builds with PlantGeom 0.21.
+
+## 0.18.1
+
 ### Fixed
 
 - `Fvcb` now solves signed net assimilation, stomatal conductance, and CO₂
