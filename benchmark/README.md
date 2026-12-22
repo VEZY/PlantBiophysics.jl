@@ -48,11 +48,14 @@ resolved versions before attributing a timing change to PlantBiophysics.
 Use the same Julia version and thread count for comparisons. Do not tune
 `evals`: mutating simulations require the suite's `evals=1`.
 
-The **Benchmarks** workflow runs automatically when a pull request is opened,
-updated, or reopened, using `pull_request_target` as in PlantSimEngine. It
-compares the PR's base and head commits, freezes the suite at the head commit,
-and creates or updates a bot comment with time and memory comparisons.
-Only the PR comparison job has permission to write PR comments.
+The **Benchmarks** workflow compares the base and head commits of each pull
+request on Julia 1.10 with one thread. It uses the head revision's suite and
+benchmark project for both runs. Check the resolved PlantSimEngine and
+PlantMeteo versions in the job log when a dependency bound changes.
+
+Open the workflow summary for time and memory comparisons. A base/head
+ratio above one means the head used less time or memory. The JSON results
+and Markdown report are available as a workflow artifact for seven days.
 
 ## What is measured
 
