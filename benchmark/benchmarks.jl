@@ -4,6 +4,8 @@ using PlantBiophysics
 using PlantMeteo
 using PlantSimEngine
 
+@info "Benchmark environment" julia=VERSION threads=Threads.nthreads() PlantSimEngine=pkgversion(PlantSimEngine) PlantMeteo=pkgversion(PlantMeteo)
+
 # Adapted from the coupled-leaf and scaling workloads in PlantBiophysics-paper,
 # notebooks/performance/Fig5_PlantBiophysics_performance_noPluto.jl.
 # Keep this file self-contained: AirspeedVelocity freezes it across revisions.
