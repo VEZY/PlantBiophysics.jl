@@ -30,13 +30,15 @@ function time_steps(sim, steps)
     return (time_ns() - start) / (steps * 1e6)
 end
 
-function measure(n; steps=4, repeats=9)
-    law = Medlyn(0.03, 12.)
-    scene() = leaf_scene(law; n)
-    check = run!(scene(); executor=PlantSimEngine.GPU(), performance=true)
+function measure(n; steps=4, repeats=9, photo=Fvcb(α=0.24), law=Medlyn(0.03, 12.))
+    isodd(repeats) && repeats > 0 || throw(ArgumentError("Use a positive odd repeat count"))
+    steps > 0 || throw(ArgumentError("Use a positive step count"))
+    scene() = leaf_scene(law; n, photo)
+    executor = PlantSimEngine.GPU(strict=true)
+    check = run!(scene(); executor, performance=true)
     @assert PlantSimEngine.Advanced.runtime_performance(check).counts[:scheduled_gpu_batches] > 0
     cpu = run!(scene())
-    gpu = run!(scene(); executor=PlantSimEngine.GPU())
+    gpu = run!(scene(); executor)
     time_steps(cpu, steps)
     time_steps(gpu, steps)
     cpu_ms, gpu_ms = Float64[], Float64[]
@@ -45,8 +47,13 @@ function measure(n; steps=4, repeats=9)
         push!(gpu_ms, time_steps(gpu, steps))
         iseven(i) && push!(cpu_ms, time_steps(cpu, steps))
     end
-    for i in 1:n
-        @assert isapprox(final_state(cpu, i).A, final_state(gpu, i).A; atol=3e-4, rtol=2e-4)
+    for i in 1:n, k in EXT.LEAF_OUTPUTS
+        expected, actual = getproperty(final_state(cpu, i), k), getproperty(final_state(gpu, i), k)
+        if k === :iter
+            @assert actual == expected && actual < 100
+        else
+            @assert isapprox(actual, expected; atol=k === :H ? 1e-3 : 3e-4, rtol=2e-4)
+        end
     end
     middle = cld(repeats, 2)
     return (; n, cpu_ms=sort!(cpu_ms)[middle], gpu_ms=sort!(gpu_ms)[middle],

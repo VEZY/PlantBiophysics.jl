@@ -129,6 +129,17 @@ The separate `packed_ms` measurement starts with resident model trees and packed
 and ends with an array of device results on the host. It isolates the Metal
 work and transfers. Compare `cpu_ms` and `gpu_ms` for wall time in a simulation.
 
+To compare a small and a large batch for the same transport hypothesis,
+use the following after loading `timing.jl` and the scene helper above.
+Omit `photo` and `law` for the default Fvcb and Medlyn combination.
+The benchmark checks every Monteith output and convergence after timing.
+
+```julia
+photo = JohnsonBerryThermal(base=Fvcb(α=0.24), gm=0.3)
+law = CuticularConductance(Medlyn(0.03, 12.); gcw=0.004)
+[LeafMetalTiming.measure(n; steps=3, repeats=7, photo, law) for n in (64, 4096)]
+```
+
 ## Time a mixed stand
 
 ```julia
@@ -138,15 +149,16 @@ map(AgroforestryTiming.measure, (10_000, 100_000))
 ```
 
 This synthetic scene uses interleaved cacao, coffee and shade trees, with up
-to 256 leaves per plant. A shared `ConstantAbsorption` runs on the CPU and
-updates irradiance at each hour. The two crop species use Medlyn with
+to 256 leaves per plant. A shared `ConstantAbsorption` updates irradiance
+on the selected executor each hour. The two crop species use Medlyn with
 different slopes and the shade trees use ConstantGs. The weather cycles
 through four combinations of light, humidity and temperature. The parameters
 illustrate coupling and have no species calibration or geometric shading.
 
 Two ordinary Monteith applications select the two call trees. The crop
 application selects `species=(:cacao, :coffee)` and the shade application
-selects `species=:shade`. This yields two GPU batches per step even when
+selects `species=:shade`. Together with the shared radiation batch this
+yields three GPU batches per step even when
 the object IDs alternate between species. A single application spanning
 alternating call trees may produce thousands of tiny contiguous batches.
 PlantSimEngine preserves the order of the application's targets.

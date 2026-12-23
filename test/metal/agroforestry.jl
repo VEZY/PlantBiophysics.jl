@@ -8,8 +8,7 @@ const OUTPUTS = keys(PSE.outputs_(Monteith()))
 const SPECIES = (:cacao, :coffee, :shade)
 const PAR = (0., 120., 340., 210.) # incident PAR in W m⁻² of leaf surface
 
-# Deterministic forcing cycle. ConstantAbsorption updates aPPFD and Ra_SW_f
-# on the CPU before every energy balance on either executor.
+# ConstantAbsorption supplies the same forcing cycle on either executor.
 function weather(cycles)
     rows = map(1:(cycles * length(PAR))) do t
         par = PAR[mod1(t, length(PAR))]
@@ -65,7 +64,14 @@ function sample_cycle(model, n, repeats, executor)
     # Keep compact snapshots for just one full cycle, outside the timer.
     states = map(1:steps) do t
         continue!(sim; steps=1)
-        @assert final_state(sim, 1).Ra_SW_f ≈ (0.8 + 0.2 * 1.1) * PAR[t]
+        # Two products and one sum in device precision. A zero flux must
+        # still be exactly zero. Check all leaves, including both cohorts.
+        rtol = isnothing(executor) ? 3eps(Float64) : 3eps(Float32)
+        for i in 1:n
+            s = final_state(sim, i)
+            @assert isapprox(s.Ra_SW_f, (0.8 + 0.2 * 1.1) * PAR[t]; rtol)
+            @assert isapprox(s.aPPFD, 0.8 * PAR[t] * PlantMeteo.Constants().J_to_umol; rtol)
+        end
         [NamedTuple{OUTPUTS}(final_state(sim, i)) for i in 1:n]
     end
     median_of(field) = sort!(getproperty.(samples, field))[cld(repeats, 2)]
@@ -86,7 +92,7 @@ function measure(n; repeats=5)
     cpu = sample_cycle(scene(n, repeats + 2), n, repeats, nothing)
     GC.gc()
     model = scene(n, repeats + 2)
-    gpu = sample_cycle(model, n, repeats, PSE.GPU())
+    gpu = sample_cycle(model, n, repeats, PSE.GPU(strict=true))
     max_H_error = max_A_error = max_residual = 0.0
     for t in eachindex(PAR), i in 1:n
         ref, result = cpu.states[t][i], gpu.states[t][i]
@@ -98,9 +104,10 @@ function measure(n; repeats=5)
     @assert max_residual <= 1e-4 # W m⁻²
     # Keep the instrumented run separate so per-target clocks never bias timing.
     GC.gc()
-    check = run!(model; steps=length(PAR), executor=PSE.GPU(), performance=true)
+    check = run!(model; steps=length(PAR), executor=PSE.GPU(strict=true), performance=true)
     batches = get(PSE.Advanced.runtime_performance(check).counts, :scheduled_gpu_batches, 0)
-    @assert batches == 2 * length(PAR)
+    # One radiation batch followed by a crop and a shade energy batch.
+    @assert batches == 3 * length(PAR)
     return (; n, cpu_ms=cpu.ms, gpu_ms=gpu.ms, speedup=cpu.ms / gpu.ms,
         cpu_bytes=cpu.bytes, gpu_bytes=gpu.bytes,
         checked_values=n * length(PAR) * length(OUTPUTS), gpu_batches=batches,
