@@ -117,7 +117,7 @@ function PlantSimEngine.run!(m::HydraulicLeafEnergy, status, environment,
     energy = only(PlantSimEngine.run_call!(context, :energy_balance;
         sampled_environment=environment, publish=true))
     _check_hydraulic_energy(PlantSimEngine.call_model(context, :energy_balance), energy.status)
-    E = energy.status.λE / (environment.λ * constants.Mₕ₂ₒ)
+    E = λE_to_E(energy.status.λE, environment.λ, constants.Mₕ₂ₒ)
     isfinite(E) && E >= zero(E) || throw(DomainError(E,
         "Steady daytime hydraulics does not support condensation or nonfinite water flux"))
     status.E_leaf = E

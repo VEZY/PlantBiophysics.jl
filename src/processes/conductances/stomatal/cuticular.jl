@@ -28,6 +28,8 @@ end
 
 function CuticularConductance(stomata::AbstractStomatal_ConductanceModel=Medlyn(g0=0.02, g1=5.5);
     gcw=0.005, co2_ratio=20)
+    stomata isa CuticularConductance && throw(ArgumentError(
+        "Wrap the stomatal model once and specify one cuticular pathway per reference surface"))
     g, ratio = promote(float(gcw), float(co2_ratio))
     isfinite(g) && g >= zero(g) || throw(ArgumentError("gcw must be finite and nonnegative"))
     isfinite(ratio) && ratio > zero(ratio) || throw(ArgumentError("co2_ratio must be finite and positive"))
@@ -37,6 +39,7 @@ end
 Base.eltype(m::CuticularConductance) = promote_type(eltype(m.stomata), typeof(m.gcw))
 PlantSimEngine.inputs_(m::CuticularConductance) = merge(PlantSimEngine.inputs_(m.stomata),
     (A=PlantSimEngine.Required(Real),))
+PlantSimEngine.inputs_(::CuticularConductance{<:ConstantGs}) = NamedTuple()
 PlantSimEngine.outputs_(::CuticularConductance) = (Gₛ=-Inf, Gₗw=-Inf)
 PlantSimEngine.environment_inputs_(m::CuticularConductance) = PlantSimEngine.environment_inputs_(m.stomata)
 PlantSimEngine.variable_contracts_(m::CuticularConductance) = merge(
@@ -70,8 +73,9 @@ function PlantSimEngine.run!(m::CuticularConductance, status, environment,
     environment isa Number && throw(ArgumentError(
         "CuticularConductance requires the sampled environment, not a precomputed scalar slope."))
     coupling = gs_coupling(m.stomata, status, environment, constants, context)
-    slope = coupling.slope
-    status.Gₛ = max(coupling.gs_min, coupling.g0 + slope * status.A)
+    # ConstantGs also works alone. Avoid 0 * A when A is absent or uninitialized.
+    gs = m.stomata isa ConstantGs ? coupling.g0 : coupling.g0 + coupling.slope * status.A
+    status.Gₛ = max(coupling.gs_min, gs)
     status.Gₗw = gsc_to_gsw(status.Gₛ, constants.Gsc_to_Gsw) + m.gcw
     return nothing
 end

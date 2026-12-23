@@ -354,6 +354,9 @@ julia> PlantBiophysics.get_J(1500, A.JMaxRef, A.α, A.θ)
 function get_J(aPPFD, JMax, α, θ)
     photons = α * aPPFD
     θ == 0 && return JMax * photons / (JMax + photons)
+    # At unit curvature the quadratic factors into (J - photons)(J - JMax).
+    # Its discriminant can round below zero near the crossover.
+    θ == 1 && return min(photons, JMax)
     # Rationalized smaller root avoids subtractive cancellation for θ ≈ 0.
     2 * photons * JMax /
         (photons + JMax + sqrt((photons + JMax)^2 - 4 * θ * photons * JMax))

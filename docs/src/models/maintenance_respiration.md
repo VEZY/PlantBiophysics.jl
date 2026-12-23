@@ -72,6 +72,6 @@ limitation or tissue-death dynamics. Nighttime and daytime-darkening fluxes
 can include growth and transport costs, so fitting all dark efflux does not
 by itself identify maintenance respiration.
 
-Henson (2004), [*Estimating maintenance respiration of oil palm*](https://opb.mpob.gov.my/estimating-maintenance-respiration-of-oil-palm/),
+Henson (2004), [*Estimating maintenance respiration of oil palm*, pp. 5–6](https://palmoilis.mpob.gov.my/publications/OPB/opb48-henson.pdf#page=5),
 describes the biomass, tissue and temperature bookkeeping that motivated the
 prototype. Its tissue coefficients are not imported as generic defaults.

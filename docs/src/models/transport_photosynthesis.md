@@ -52,7 +52,7 @@ The water-to-CO₂ conversion comes from `Constants().Gsc_to_Gsw` (1.57 in the
 current defaults), rather than a second hardcoded 1.6. Previous conference
 coefficients need an explicit conversion or refitting. Wrapped stomatal
 intercepts and floors remain stomatal CO₂ quantities; see
-[the conductance guide](gs.md#include-the-cuticle).
+[the conductance guide](gs.md#Include-the-cuticle).
 
 The calculation assumes ambient humidity represents the external
 leaf-surface humidity. Monteith retains its ordinary boundary-layer
@@ -62,6 +62,24 @@ Márquez theory. All conductances must use a consistent leaf-surface basis.
 Finite `gm` adds a mesophyll CO₂ conductance; `gm=Inf` assumes Cc=Ci.
 The new numerical solver is currently tested with scalar Float32/Float64.
 The uncertainty regression continues to use the analytical `Fvcb` path.
+
+## Check low light and low CO₂
+
+The four transport models first select the smaller of the Rubisco and
+electron-transport carboxylation rates. They then account for photorespiration
+and apply the existing `3 * TPURef` ceiling. This order matters when
+chloroplast CO₂ falls below the photorespiratory compensation point `Γ*`.
+The factor `1 - Γ*/C꜀` changes sign there. At zero absorbed light the
+models predict `A = -Rd` even at very low CO₂. At positive light below
+`Γ*`, photorespiration can make `A` more negative than `-Rd`.
+See [Moreno-Echeverry et al., Eqs. 1–3](https://doi.org/10.1111/pce.70195)
+and the CO₂ condition on
+[Johnson & Berry, Eq. 36](https://doi.org/10.1007/s11120-021-00840-4).
+
+If you set both `gcw=0` and `gs_min=0`, a fitted stomatal law may close
+completely over part of the range of possible assimilation rates. The
+solver searches the open part. A leaf needs a positive CO₂ conductance
+to sustain nonzero net exchange.
 
 ## Fit biochemical parameters from chamber data
 
@@ -129,8 +147,11 @@ and `nC_ref=1.0` are assumptions used by
 The package's photon-yield and thermal coefficients are fixed model settings,
 not universal values or estimates from this curve. The
 [Johnson, Field & Berry (2021)](https://doi.org/10.1007/s00442-021-05062-y)
-study motivates separating thermal activation from coupling efficiency;
-`JohnsonBerryThermal` keeps its own existing coefficient defaults. Pass a configured
+study motivates separating thermal activation from coupling efficiency.
+To use the thermal coefficients from their Fig. 4, scenario 5, set
+`Eₐb=37_000.0`, `Hd_eff=220_000.0` and `Δₛ_eff=710.0` in
+`JohnsonBerryThermal` (energies in J mol⁻¹, entropy in J mol⁻¹ K⁻¹).
+The defaults differ from that example. Pass a configured
 model instance as the fit template to preserve custom settings. Finite mesophyll
 conductance and stomatal and cuticular conductances are outside this fit.
 The latter do not enter the calculation when `Cᵢ` is prescribed; a chamber's
@@ -169,7 +190,11 @@ leaf = only(model_objects(scene)).status
 (; A=leaf.A, Cᵢ=leaf.Cᵢ, Tₗ=leaf.Tₗ)
 ```
 
-## What the current evaluation supports
+## What the earlier evaluation supports
+
+The results below predate the correction for CO₂ below `Γ*`. Refit
+curves that include this range before using the reported errors to
+compare the current implementations.
 
 A conditional comparison fitted each model's own capacities to high-light
 A–Ci points, then predicted lower-light assimilation using instrument-reported

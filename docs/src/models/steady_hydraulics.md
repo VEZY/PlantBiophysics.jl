@@ -15,9 +15,26 @@ E_{plant} = K_{plant}(\Psi_{soil}-\Psi_{base}),
 
 `K_plant` is a **whole-plant** conductance in mol H₂O s⁻¹ MPa⁻¹. A leaf's
 transpiration is calculated from its latent heat flux and multiplied by its
-reference area before summation. Gravity lowers water potential by
+reference area before summation. In particular,
+
+```math
+E_{leaf,i} = \frac{(\lambda E)_i}{\lambda_i M_{\mathrm{H_2O}}},
+\qquad E_{plant} = \sum_i S_i E_{leaf,i}.
+```
+
+For example, 44.1 W m⁻² at 2.45 MJ kg⁻¹ and 0.018 kg mol⁻¹ gives
+0.001 mol m⁻² s⁻¹. A leaf of area `Sᵢ = 0.4` m² then contributes
+0.0004 mol s⁻¹ to plant demand.
+
+Gravity lowers water potential by
 0.0980665 MPa at 10 m height. There is one basal potential and no separate
 resistance for each branch or leaf.
+
+The water-potential response in `Tuzet` follows Eq. 3 in
+[Duursma and Medlyn (2012)](https://doi.org/10.5194/gmd-5-919-2012).
+Their Eq. 4 uses a conductance per leaf area. Here a single conductance
+links the soil to the plant base, so it multiplies the potential drop
+once for the whole plant.
 
 This is an instantaneous water balance, with no water storage, capacitance,
 embolism or soil-water dynamics. Soil water potential is an input: another

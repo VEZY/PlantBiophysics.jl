@@ -83,19 +83,33 @@ function _fit_transport(m, df, capacity_name, capacity, capacity_bound;
 
     lower = [bounds[i][1] for i in free]
     upper = [bounds[i][2] for i in free]
-    # A second, lower-capacity start can expose limitations hidden at the first start.
-    alternative = clamp.(initial[free] .* 0.55, lower, upper)
-    best = nothing
-    best_sse = Inf
-    for start in (initial[free], alternative)
-        result = LsqFit.curve_fit(predict, collect(1:n), observed, start;
+    rows = collect(1:n)
+    function try_start(start, best, best_sse)
+        result = LsqFit.curve_fit(predict, rows, observed, start;
             lower, upper, maxIter=maxiter)
         sse = sum(abs2, result.resid)
         if result.converged && all(isfinite, result.param) && sse < best_sse
-            best, best_sse = result, sse
+            return result, sse
         end
+        return best, best_sse
     end
+
+    # A second, lower-capacity start can expose limitations hidden at the first start.
+    alternative = clamp.(initial[free] .* 0.55, lower, upper)
+    best, best_sse = try_start(initial[free], nothing, Inf)
+    best, best_sse = try_start(alternative, best, best_sse)
     isnothing(best) && throw(ArgumentError("Transport fit did not converge; review the data, starting values and bounds"))
+
+    # Scaling all capacities together can leave the same process limiting every
+    # observation at both starts. Give an inactive capacity a chance to limit
+    # the response on its own, retaining the fit only if it reduces the error.
+    for j in eachindex(free)
+        iszero(best_sse) && break
+        all(iszero, view(best.jacobian, :, j)) && best.param[j] > lower[j] || continue
+        trial = copy(best.param)
+        trial[j] = lower[j]
+        best, best_sse = try_start(trial, best, best_sse)
+    end
     jacobian = best.jacobian .* reshape(max.(abs.(best.param), 1.0), 1, :)
     LinearAlgebra.rank(jacobian; rtol=sqrt(eps(Float64))) == length(free) ||
         throw(ArgumentError("Response curves do not constrain every free parameter at the solution. Sample the relevant limiting regimes or fix unsupported parameters with equal bounds."))
@@ -127,6 +141,8 @@ Otherwise TPU stays fixed at the template's value. Set per-parameter
 `_bound` pairs (e.g. `RdRef_bound=(0.8, 0.8)` to fix Rd).
 Bounds default to nonnegative, except electron capacity which is strictly
 positive (lower bound 0.1). `maxiter` controls iterations per starting point.
+If a capacity has zero local sensitivity after the two initial fits, the
+optimizer can retry with that capacity alone set to its lower bound.
 
 Return a named tuple with `VcMaxRef`, the model's capacity (`JMaxRef` or
 `Cb6fMaxRef`), `RdRef`, `TPURef` and `Tᵣ`. The fit throws if no start
