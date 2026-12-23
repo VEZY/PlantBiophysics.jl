@@ -138,11 +138,68 @@ choosing a threshold for `PSE.Auto`. Strict mode reports an unavailable
 driver or a declined Monteith batch. With `PSE.GPU()`, unsupported
 combinations can fall back to the CPU.
 
-The leaf calculation uses `Float32` on the device. Compare the results
-against fresh scalar runs with the same weather, including the iteration
-count and the balance `Rn - H - λE`. See [how to add a model](../extending/implement_a_model.md)
+### Choose input types
+
+Keep the ordinary `Float64` values used above. For the supported models,
+the leaf extension accepts `Float32` or `Float64` parameters and prepares
+`Float32` copies for the GPU. The simulation keeps its original storage
+types. Reading the result back into a `Float64` status cannot recover the
+precision lost in the device calculation.
+
+Use the units declared by each model. For example, convert a leaf width
+of 3 cm to `d=0.03` in metres. The current Monteith GPU method expects
+plain scalar inputs. For [uncertainty propagation](uncertainty_propagation.md),
+keep the particles and use the scalar calculation. If an input such as
+`aPPFD` contains particles, the GPU method declines the batch. With
+`PlantSimEngine.GPU()` the simulation can use the CPU and keep the samples.
+Use `strict=true` to detect the decline.
+
+Compare GPU results against fresh scalar runs with the same weather,
+including the iteration count and the balance `Rn - H - λE`.
+See [how to add a model](../extending/implement_a_model.md)
 for supported combinations and [the driver example](https://github.com/VEZY/PlantBiophysics.jl/tree/aaf0bbf0504e56f24061d5677116c4790c74bf67/test/gpu)
 for a scene with two photosynthesis models.
+
+### Run many independent light conditions in one batch
+
+Suppose you want the response of **one leaf** to 2,000 light conditions.
+If no model connects the leaves, each object can represent a separate
+realization. Use the same `applications` and `weather` defined above.
+At the first hour, all objects receive the same weather. Each one has
+its own photon flux and corresponding absorbed radiation. The factor
+0.45 is illustrative.
+
+```julia
+light = collect(range(1200.0, 1600.0; length=2000))
+
+function ensemble(light)
+    leaves = [Object(i; scale=:Leaf, status=Status(
+        aPPFD=q, Ra_SW_f=0.45q, sky_fraction=0.8, d=0.03,
+    )) for (i, q) in enumerate(light)]
+    return CompositeModel(leaves...; applications, environment=weather)
+end
+
+scalar = run!(ensemble(light); steps=1)
+device = run!(ensemble(light); steps=1,
+              executor=PSE.GPU(strict=true), performance=true)
+@assert PSE.Advanced.runtime_performance(device).counts[:scheduled_gpu_batches] == 1
+assimilation = [final_state(device, i).A for i in eachindex(light)]
+@assert all(eachindex(light)) do i
+    isapprox(assimilation[i], final_state(scalar, i).A; atol=3e-4, rtol=2e-4)
+end
+extrema(assimilation)
+```
+
+This grid illustrates the calculation. To propagate uncertainty, replace
+the grid with samples from your chosen distribution. Match every other
+uncertain input to the same draw index, and preserve that pairing through
+time. Each GPU work item can follow its own convergence path. Compare
+individual results before summarizing the distribution.
+
+These 2,000 objects represent alternatives. Summing their fluxes would
+give a meaningless canopy total. If plants interact through shading,
+resource sharing or feedback, run a separate complete scene for each
+joint draw.
 
 ## When a model needs values from other objects
 

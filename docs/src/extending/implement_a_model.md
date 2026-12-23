@@ -233,8 +233,12 @@ Only the final outputs return to the scene.
 
 When contributing another law to the package, work through these checks.
 
-1. **Keep the equation in the scalar model.** Use concrete parameter
-   types and fixed-size numerical values. Inspect every helper called by
+1. **Keep the equation in the scalar model.** Keep fields parametric
+   like `g0::T` in `BandB{T}`. Each instance has a concrete type and the
+   CPU can still work with richer numbers. Choose storage that can hold
+   the result, including any uncertainty propagated from the inputs.
+   Restrict the values accepted by the device method and prepare any
+   conversions there. Inspect every helper called by
    `run!`, including `gs_coupling`. Keep logging, allocations of dynamic
    arrays and exceptions out of the device calculation.
 2. **Separate parameters from inputs.** The package's optional

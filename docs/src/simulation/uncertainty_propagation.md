@@ -52,7 +52,18 @@ nothing # hide
 
 The model parameters remain fixed here; weather and leaf inputs are uncertain.
 `type_promotion` lets the leaf's calculated values also hold particles. It
-changes the numeric type of status values, not their units or model parameters.
+changes the numeric type of status values and preserves their units and
+the model parameters.
+
+!!! note "Which executor should I use?"
+    Use the ordinary scalar `run!` below to propagate particles through
+    the coupled leaf calculation. The [Monteith GPU method](several_objects_simulation.md)
+    accepts plain scalar inputs. Its tutorial shows how to give each
+    independent realization of a leaf its own row in a GPU batch.
+    For interacting plants, simulate a complete scene for each joint
+    draw and keep shared weather and parameter values consistent across
+    leaves and times. Taking the mean before the calculation would
+    discard the input uncertainty.
 
 !!! note "Comparisons during the calculation"
 
