@@ -1,6 +1,8 @@
 # Run a leaf energy balance on an Apple GPU
 
-For the shared kernel and the other drivers, see the [GPU smoke test](../gpu/README.md).
+This project exercises the shared PlantSimEngine kernel on Apple silicon.
+See the [GPU example](../gpu/README.md) to use another driver or to put
+two photosynthesis models in the same scene.
 
 Use Julia 1.12 or later on Apple silicon. Start Julia with this directory as
 the active project. The project selects the local PlantBiophysics checkout
@@ -27,59 +29,21 @@ Only the 14 Monteith outputs are written back. The kernel uses Float32
 throughout, even when the host model uses Float64. The error depends on the
 inputs and the convergence threshold.
 
-## Inspect the compiled calculation
+## Change the photosynthesis model
 
-Run `include("inspect.jl")` to compile the three combinations and check
-that Metal emits one kernel entry per launch without a call to
-`gpu_gc_pool_alloc` in the Apple intermediate representation.
-This also compares all 14 outputs with `PlantSimEngine.kernel_step` on the
-CPU using the same Float32 inputs. Inspect the Apple intermediate
-representation with `InspectLeafKernel.inspect(law).air`.
-
-The batch adapter in `ext/leaf_batch.jl` resolves two local trials through
-PlantSimEngine and packs their parameters. In `ext/leaf_inputs.jl` the adapter
-constructs a tree with the call names used by the scientific methods.
+To keep Medlyn and force net assimilation instead of calculating it
+with Fvcb, change the `photo` argument in the template.
 
 ```julia
-stomata = PlantSimEngine.KernelModel(law)
-photo = PlantSimEngine.KernelModel(Fvcb(); stomatal_conductance=stomata)
-tree = PlantSimEngine.KernelModel(Monteith(); photosynthesis=photo)
+forced = run!(leaf_scene(law; n=4, photo=ConstantAGs(10.));
+    executor=PlantSimEngine.GPU(strict=true))
+@assert final_state(forced, 3).A == 10.
+final_state(forced, 3).Gₛ
 ```
 
-This illustrates the tree before conversion to device precision. The actual
-adapter packs Float32 parameters. PlantSimEngine runs the original Monteith
-`run!` on a private status for each leaf. Its ordinary `run_call!` evaluates
-Fvcb, which calls the chosen stomatal method. Both trials update the same
-state within the work item. The adapter checks every result and records
-the trials on the host before updating the live statuses.
-
-PlantSimEngine binds both child calls before stepping the simulation.
-On the first invocation of a scheduled batch, `PSE.local_trials` checks
-that each leaf can run the chain on its own local state. The engine
-retains these links for surviving leaves. Adding a leaf to one template
-leaves other templates' workspaces intact. A replacement at the same batch
-size still receives its own parameters and local calls.
-
-Device arrays reserve 25% extra slots, with at least 16 spare slots.
-A host copy of the converted model trees lets the adapter fill a gap with
-a surviving leaf from the end of the array. The adapter tracks which leaf
-owns each slot and copies the changed ranges. Exceeding capacity allocates
-larger arrays and copies the active trees once. The kernel always launches
-one work item per active leaf. A full rebind without a reliable list of
-changed targets rebuilds the workspace.
-
-The adapter keeps immutable Float32 model trees on the device. Each step
-it reads irradiance, absorbed shortwave radiation, sky fraction, leaf
-width and, for Tuzet, leaf water potential. The kernel initializes the
-remaining status fields in private storage. A common weather sample is
-passed once to the whole launch. When weather varies across leaves the
-kernel reads an array of individual samples. This decision is made afresh
-on every step.
-
-If any leaf needs the scalar path, the adapter returns
-`PSE.BatchUnavailable()` before launching any group. After validating all
-outputs it records the two trials per leaf with `PSE.record_trials!`
-and writes the results into the original statuses.
+The [scene helper](../gpu/scene.jl) leaves out `aPPFD` when you prescribe
+assimilation with ConstantAGs. Monteith still uses absorbed shortwave
+radiation (`Ra_SW_f`) for the energy balance.
 
 ## Change the conductance law
 
@@ -89,7 +53,7 @@ scene = canopy(
     leaf_tree(:b, 9:12, ConstantGs(0., 0.15)),
     leaf_tree(:c, 13:16, Tuzet(0.03, 12., -1.5, 2., 30.)),
 )
-mixed = run!(scene; executor=PlantSimEngine.GPU(), performance=true)
+mixed = run!(scene; executor=PlantSimEngine.GPU(strict=true), performance=true)
 final_state(mixed, 10).Gₛ
 ```
 
@@ -98,12 +62,49 @@ template. Within a template, use `Override` to change the parameters of an
 individual leaf while preserving the model interface. See `runtests.jl` for a
 leaf with a different Rubisco capacity.
 
-The optional extension accepts local Fvcb calls with Medlyn, ConstantGs or
-Tuzet and ordinary floating-point model parameters. Other photosynthesis
-models, nonlocal calls and child inputs requiring temporal materialization
-follow the scalar implementation. A non-finite device result raises an error
-before the extension changes any leaf status. The engine never replays a
-partially executed kernel.
+## What runs on the GPU
+
+The [Monteith batch method](../../ext/leaf_batch.jl) passes the batch to
+`PlantSimEngine.run_kernel_batch!`. PlantSimEngine follows the resolved
+local calls from Monteith to photosynthesis and stomatal conductance.
+It constructs and caches each leaf's model tree, groups compatible trees
+and launches its generic kernel. The scalar `run!` methods share a private
+status throughout one leaf's iterations. The engine validates all results
+in the batch before recording the trials and updating the live statuses.
+
+[PlantBiophysics](../../ext/leaf_inputs.jl) specifies how to convert each
+supported model and collect its external inputs. Every step reads absorbed
+shortwave radiation, sky fraction and leaf width for Monteith. Fvcb adds
+`aPPFD`, and Tuzet adds leaf water potential (`Ψₗ`). The engine sends
+one weather sample for a shared environment or individual samples when
+weather varies among leaves.
+
+The engine keeps the converted models on the GPU across steps. Device
+arrays reserve 25% extra slots, with at least 16 spare slots. During
+growth the engine reuses unchanged bindings and transfers the changed
+ranges. Removing a leaf can fill a gap with the last active leaf. A
+replacement at the same batch size receives its own parameters and
+local calls. Exceeding capacity reallocates the arrays. A full rebind
+without a reliable list of changed targets rebuilds the workspace.
+
+The extension accepts Fvcb and ConstantAGs with Medlyn, ConstantGs or
+Tuzet and Float32 or Float64 model parameters. With `GPU()`, unsupported
+combinations such as FvcbIter, nonlocal calls and child inputs requiring
+temporal materialization fall back to scalar execution. With
+`GPU(strict=true)`, a declined Monteith batch raises an error.
+A non-finite device result raises an error before any leaf in that
+batch is updated. The engine never replays a partially executed kernel.
+
+## Inspect the compiled calculation
+
+Run `include("inspect.jl")` to compile both photosynthesis models with all
+three stomatal laws. For each of the six combinations the script checks
+that Metal emits one kernel entry per launch without a call to
+`gpu_gc_pool_alloc` in the Apple intermediate representation. For one
+leaf it compares all 14 outputs with `PlantSimEngine.kernel_step` on the
+CPU using the same Float32 inputs. To inspect the two calculations
+with Medlyn, use `InspectLeafKernel.inspect(law).air` and
+`InspectLeafKernel.inspect(law; photo=ConstantAGs(10.)).air`.
 
 Run `include("runtests.jl")` to check two steps of output history for each law,
 the mixed scene, a parameter override, and scalar fallback with FvcbIter.

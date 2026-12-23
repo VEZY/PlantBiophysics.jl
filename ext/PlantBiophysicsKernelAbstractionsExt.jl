@@ -6,7 +6,7 @@ import PlantSimEngine as PSE
 import KernelAbstractions
 
 # PlantSimEngine 0.15 and releases without batch execution stay scalar.
-if isdefined(PSE, :local_trials) && isdefined(PSE, :kernel_step!) && isdefined(PSE, :gpu_vector)
+if isdefined(PSE, :run_kernel_batch!)
     include("leaf_inputs.jl")
     include("leaf_batch.jl")
 end

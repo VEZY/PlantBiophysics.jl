@@ -1,9 +1,15 @@
-# Run the leaf kernel with your GPU driver
+# Run coupled leaf models on a GPU
 
-Use this PlantBiophysics checkout and the matching [PlantSimEngine batch API](https://github.com/VirtualPlantLab/PlantSimEngine.jl/pull/257).
-From the checkout root, use a fresh Julia project with PlantSimEngine, PlantBiophysics,
-PlantMeteo and one GPU driver. For example, with the two checkouts side by side,
-install the packages in that project once.
+Keep the same `CompositeModel` on the CPU and GPU. PlantSimEngine follows
+the calls from Monteith to photosynthesis and stomatal conductance
+and runs the three models together for each leaf.
+
+## Set up the example
+
+Use this checkout and the matching [PlantSimEngine branch](https://github.com/VirtualPlantLab/PlantSimEngine.jl/pull/257).
+With both checkouts side by side, use a separate empty Julia project
+and set the working directory to the PlantBiophysics checkout root.
+Install the packages in that project once.
 
 ```julia
 using Pkg
@@ -12,15 +18,19 @@ Pkg.develop(path=".")
 Pkg.add(["PlantMeteo", "Metal"])
 ```
 
-Replace `Metal` by `CUDA`, `AMDGPU` or `oneAPI` for the corresponding hardware.
-Run this example with the same driver.
+This example uses Metal on Apple silicon. The engine also accepts
+`CUDA`, `AMDGPU` and `oneAPI`. To try another driver, replace `Metal`
+in the installation and import steps. Hardware verification so far
+covers Apple silicon only.
 
 ```julia
 import Metal
 include("test/gpu/scene.jl")
 const PSE = PlantSimEngine
 PSE.available_devices()
-sim = run!(leaf_scene(Medlyn(0.03, 12.)); executor=PSE.GPU(strict=true), performance=true)
+law = Medlyn(0.03, 12.)
+executor = PSE.GPU(strict=true)
+sim = run!(leaf_scene(law; n=4, photo=Fvcb(α=0.24)); executor, performance=true)
 get(PSE.Advanced.runtime_performance(sim).counts, :scheduled_gpu_batches, 0)
 final_state(sim, 3).A
 ```
@@ -29,7 +39,42 @@ PlantBiophysics uses a single optional KernelAbstractions extension. Recent
 drivers load KernelAbstractions themselves. If your driver version leaves
 it unloaded, add it to the project and run `import KernelAbstractions`.
 Use `PSE.GPU(:CUDA; strict=true)`, for example, if several drivers are active.
-Omit the executor to run the scalar reference.
+Omit the executor to run the scalar reference. Strict mode raises an
+error if the driver is missing or the Monteith batch declines execution.
+
+## Change photosynthesis and keep Medlyn
+
+Pass `ConstantAGs(10.)` to the same [scene helper](scene.jl) to prescribe
+net assimilation at 10 μmol CO₂ m⁻² s⁻¹. The helper omits `aPPFD` for
+these leaves. Monteith still needs absorbed shortwave radiation
+(`Ra_SW_f`) for the energy balance.
+
+```julia
+forced = run!(leaf_scene(law; n=4, photo=ConstantAGs(10.)); executor)
+@assert final_state(forced, 3).A == 10.
+(final_state(sim, 3).Gₛ, final_state(forced, 3).Gₛ)
+```
+
+You can also put both templates in one scene. Here the two plants share
+Medlyn, while one uses Fvcb and the other prescribes assimilation.
+
+```julia
+scene = canopy(
+    leaf_tree(:light_response, 1:4, law; photo=Fvcb(α=0.24)),
+    leaf_tree(:forced, 5:8, law; photo=ConstantAGs(10.)),
+)
+mixed = run!(scene; executor, performance=true)
+@assert PSE.Advanced.runtime_performance(mixed).counts[:scheduled_gpu_batches] == 2
+(final_state(mixed, 3).A, final_state(mixed, 7).A)
+```
+
+Each template declares the three models with ordinary `ModelSpec` entries.
+The [Monteith batch method](../../ext/leaf_batch.jl) calls
+`PlantSimEngine.run_kernel_batch!`. The engine builds the model tree from
+the resolved local calls and specializes its generic kernel for each
+combination of model types. [PlantBiophysics](../../ext/leaf_inputs.jl)
+specifies how to convert each supported model and its inputs to device
+precision. New model types need compatible scalar methods and conversions.
 
 ## Check the selected backend
 
@@ -41,9 +86,11 @@ include("test/gpu/runtests.jl")
 ```
 
 The test imports the selected driver, verifies the backend of the device
-buffers and checks all 14 Monteith outputs for four leaves against scalar
-Float64 results. It exercises Medlyn, ConstantGs and Tuzet with Fvcb. It
-also verifies CPU fallback for FvcbIter and the strict-mode error.
+buffers and compares all 14 Monteith outputs with scalar Float64 results.
+It exercises Fvcb and ConstantAGs with Medlyn, ConstantGs and Tuzet, then the two
+photosynthesis models with Medlyn in one scene, including a per-leaf
+override of the prescribed assimilation. It also checks CPU fallback
+for FvcbIter and the strict-mode error.
 The [Metal tests](../metal/README.md) cover growth, spatial weather,
 compiled kernel inspection and timing. Run the common test on each target
 GPU before claiming hardware support.

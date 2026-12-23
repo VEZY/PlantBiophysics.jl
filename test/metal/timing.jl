@@ -3,29 +3,18 @@ module LeafMetalTiming
 import KernelAbstractions, Metal
 include("../gpu/scene.jl")
 
+const ENGINE = Base.get_extension(PlantSimEngine, :PlantSimEngineKernelAbstractionsExt)
 const EXT = Base.get_extension(PlantBiophysics, :PlantBiophysicsKernelAbstractionsExt)
 
-function device_stage(n)
-    # Use the same reusable buffers, dispatch and synchronization as the
-    # homogeneous Monteith batch, starting with packed inputs.
-    lights = (0., 250., 900., 1600.)
-    env = Atmosphere(T=25., Wind=1.5, P=101.3, Rh=0.65, duration=Hour(1))
-    inputs = map(1:n) do i
-        light = lights[mod1(i, 4)]
-        EXT._leaf_input(Monteith(maxiter=100), Fvcb(α=0.24), Medlyn(0.03, 12.),
-            env, light, 0.45light, 0.8, 0.03, -1.0)
-    end
-    buffers = EXT._buffers(Metal.MetalBackend(), getproperty.(inputs, :model), first(inputs).environment)
-    for (i, row) in enumerate(inputs)
-        buffers.rows[i] = NamedTuple{keys(EXT.EMPTY_INPUT)}(row.status)
-        buffers.samples[i] = row.environment
-    end
+function device_stage(sim)
+    batch = only(b for b in sim.execution_plan.batches if b.application.id === :tree__energy_balance)
+    buffers = only(batch.context_state.workspace.buffers).buffers
     constants = EXT._leaf_constants(PlantMeteo.Constants())
-    EXT._compute!(buffers, true, constants)
+    ENGINE._compute!(buffers, true, constants, EXT.EMPTY_LEAF)
     samples = map(1:9) do i
         start = time_ns()
         for _ in 1:4
-            EXT._compute!(buffers, true, constants)
+            ENGINE._compute!(buffers, true, constants, EXT.EMPTY_LEAF)
         end
         (time_ns() - start) / 4e6
     end
@@ -61,7 +50,7 @@ function measure(n; steps=4, repeats=9)
     end
     middle = cld(repeats, 2)
     return (; n, cpu_ms=sort!(cpu_ms)[middle], gpu_ms=sort!(gpu_ms)[middle],
-        packed_ms=device_stage(n))
+        packed_ms=device_stage(gpu))
 end
 
 end

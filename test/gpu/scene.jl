@@ -5,8 +5,10 @@ function leaf_tree(id, leaf_ids, law; overrides=(), photo=Fvcb(α=0.24))
     lights = (0., 250., 900., 1600.)
     leaves = map(leaf_ids) do i
         light = lights[mod1(i, 4)]
+        # A forced assimilation only needs the radiation for Monteith.
+        photons = photo isa ConstantAGs ? (;) : (aPPFD=light,)
         Object(i; scale=:Leaf, parent=id,
-            status=Status(aPPFD=light, Ra_SW_f=0.45light, sky_fraction=0.8, d=0.03, Ψₗ=-1.0))
+            status=Status(; photons..., Ra_SW_f=0.45light, sky_fraction=0.8, d=0.03, Ψₗ=-1.0))
     end
     template = CompositeModelTemplate((
         ModelSpec(Monteith(maxiter=100); name=:energy_balance, on=Many(scale=:Leaf)),

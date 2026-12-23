@@ -27,9 +27,26 @@ function _leaf_float(x)
 end
 
 _float_fields(m) = ntuple(i -> _leaf_float(getfield(m, i)), Val(fieldcount(typeof(m))))
-_leaf_law(m::PB.Medlyn) = PB.Medlyn(_float_fields(m)...)
-_leaf_law(m::PB.ConstantGs) = PB.ConstantGs(_float_fields(m)...)
-_leaf_law(m::PB.Tuzet) = PB.Tuzet(_float_fields(m)...)
+
+# Convert parameters one model at a time. PlantSimEngine supplies the tree
+# and declines the complete batch if any child has no supported projection.
+const LeafFloat = Union{Float32,Float64}
+# Only the calls declared by the scalar method execute. An extra alias in
+# a ModelSpec must not be recorded as an executed trial.
+_leaf_model(m, names) = names == keys(PSE.dep(m)) ? _leaf_model(m) : nothing
+_leaf_model(m) = nothing
+_leaf_model(m::PB.Medlyn{<:LeafFloat}) = PB.Medlyn(_float_fields(m)...)
+_leaf_model(m::PB.ConstantGs{<:LeafFloat}) = PB.ConstantGs(_float_fields(m)...)
+_leaf_model(m::PB.Tuzet{<:LeafFloat}) = PB.Tuzet(_float_fields(m)...)
+_leaf_model(m::PB.Fvcb{<:LeafFloat}) = PB.Fvcb(_float_fields(m)...)
+_leaf_model(m::PB.ConstantAGs{<:LeafFloat}) = PB.ConstantAGs(_leaf_float(m.A))
+
+function _leaf_model(m::PB.Monteith{<:LeafFloat,<:Integer})
+    0 < m.maxiter <= typemax(Int32) || throw(DomainError(m.maxiter,
+        "maxiter must be positive and exactly representable in the leaf output"))
+    return PB.Monteith(Int32(m.aₛₕ), Int32(m.aₛᵥ), _leaf_float(m.ε),
+        Int32(m.maxiter), _leaf_float(m.ΔT))
+end
 
 function _leaf_constants(c)
     # Scalar Monteith uses the default conversion in gbh_to_gbw(Gbₕ).
@@ -37,22 +54,6 @@ function _leaf_constants(c)
         Dₕ₀=_leaf_float(c.Dₕ₀), Cₚ=_leaf_float(c.Cₚ),
         Gbₕ_to_Gbₕ₂ₒ=Float32(PM.Constants().Gbₕ_to_Gbₕ₂ₒ),
         Gbc_to_Gbₕ=_leaf_float(c.Gbc_to_Gbₕ), Gsc_to_Gsw=_leaf_float(c.Gsc_to_Gsw))
-end
-
-function _leaf_tree(balance, photo, law)
-    0 < balance.maxiter <= typemax(Int32) || throw(DomainError(balance.maxiter,
-        "maxiter must be positive and exactly representable in the leaf output"))
-    b = PB.Monteith(Int32(balance.aₛₕ), Int32(balance.aₛᵥ), _leaf_float(balance.ε),
-        Int32(balance.maxiter), _leaf_float(balance.ΔT))
-    m = PB.Fvcb(_float_fields(photo)...)
-    conductance = PSE.KernelModel(_leaf_law(law))
-    photosynthesis = PSE.KernelModel(m; stomatal_conductance=conductance)
-    return PSE.KernelModel(b; photosynthesis)
-end
-
-function _leaf_input(balance, photo, law, env, aPPFD, Ra_SW_f, sky_fraction, d, Ψₗ)
-    model = _leaf_tree(balance, photo, law)
-    return _leaf_input(model, env, aPPFD, Ra_SW_f, sky_fraction, d, law isa PB.Tuzet ? Ψₗ : nothing)
 end
 
 function _leaf_weather(env)
@@ -63,15 +64,19 @@ function _leaf_weather(env)
     return e
 end
 
-function _leaf_values(aPPFD, Ra_SW_f, sky_fraction, d, Ψₗ)
-    width = _leaf_float(d)
-    width > 0 || throw(DomainError(d, "Leaf width must be positive"))
-    aPPFD >= 0 || throw(DomainError(aPPFD, "Photon irradiance must be nonnegative"))
-    return (; aPPFD=_leaf_float(aPPFD), Ra_SW_f=_leaf_float(Ra_SW_f),
-        sky_fraction=_leaf_float(sky_fraction), d=width, Ψₗ=isnothing(Ψₗ) ? 0f0 : _leaf_float(Ψₗ))
+# Pack only external inputs. Assimilation, surface CO₂ and leaf temperature
+# are supplied by the scalar models inside the same private state.
+const LeafValue = Union{Integer,LeafFloat}
+function _leaf_inputs(::PB.Monteith, s)
+    all(x -> x isa LeafValue, (s.Ra_SW_f, s.sky_fraction, s.d)) || return nothing
+    width = _leaf_float(s.d)
+    width > 0 || throw(DomainError(s.d, "Leaf width must be positive"))
+    return (Ra_SW_f=_leaf_float(s.Ra_SW_f), sky_fraction=_leaf_float(s.sky_fraction), d=width)
 end
-
-function _leaf_input(model, env, aPPFD, Ra_SW_f, sky_fraction, d, Ψₗ)
-    status = merge(EMPTY_LEAF, _leaf_values(aPPFD, Ra_SW_f, sky_fraction, d, Ψₗ))
-    return (; model, status, environment=_leaf_weather(env))
+function _leaf_inputs(::PB.Fvcb, s)
+    s.aPPFD isa LeafValue || return nothing
+    s.aPPFD >= 0 || throw(DomainError(s.aPPFD, "Photon irradiance must be nonnegative"))
+    return (aPPFD=_leaf_float(s.aPPFD),)
 end
+_leaf_inputs(::PB.Tuzet, s) = s.Ψₗ isa LeafValue ? (Ψₗ=_leaf_float(s.Ψₗ),) : nothing
+_leaf_inputs(::Union{PB.ConstantAGs,PB.Medlyn,PB.ConstantGs}, s) = NamedTuple()
