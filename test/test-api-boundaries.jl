@@ -19,6 +19,8 @@ end
     expected = 40.0 * (250.0 - 42.75) / (250.0 + 2.0 * 42.75) - 1.0
 
     canonical = Fvcb_net_assimilation(args...)
+    @test Fvcb_net_assimilation(42.75f0, 40f0, 42.75f0, 100f0, 500f0, 1f0, 10f0) === -1f0
+    @test Fvcb_net_assimilation(10f0, 0f0, 42.75f0, 100f0, 500f0, 1f0, 10f0) === -1f0
     @test canonical ≈ expected
 
     legacy = @test_deprecated r"Fvcb_net_assimiliation.*v0.20" Fvcb_net_assimiliation(args...)

@@ -107,7 +107,7 @@ end
         @test isapprox(getproperty(final_state(mixed, i), name),
             getproperty(final_state(cpu, i), name); atol=3e-4, rtol=2e-4)
     end
-    compare_scene(medlyn; n=4, photo=FvcbIter(), device=false)
+    compare_scene(Medlyn(Float16(0.03), Float16(12)); n=4, device=false)
 
     @testset "Growth only changes the affected template" begin
         caches = map(name -> leaf_cache(mixed, name), (:a__energy_balance, :b__energy_balance, :c__energy_balance))

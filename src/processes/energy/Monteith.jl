@@ -59,7 +59,7 @@ PlantSimEngine.environment_inputs_(::Monteith) = (
 
 function PlantSimEngine.outputs_(::Monteith)
     (
-        Tₗ=-Inf, Rn=-Inf, Ra_LW_f=-Inf, H=-Inf, λE=-Inf, Cₛ=-Inf, Cᵢ=-Inf,
+        Tₗ=-Inf, Rn=-Inf, Ra_LW_f=-Inf, H=-Inf, λE=-Inf, Cₛ=-Inf, Cᵢ=-Inf, C꜀=-Inf,
         A=-Inf, Gₛ=-Inf, Gₗw=-Inf, Gbₕ=-Inf, Dₗ=-Inf, Gbc=-Inf, iter=typemin(Int)
     )
 end
@@ -79,6 +79,7 @@ PlantSimEngine.output_policy(::Type{<:Monteith}) = (
     λE=PlantSimEngine.Integrate(PlantMeteo.RadiationEnergy()),
     Cₛ=PlantSimEngine.Integrate(PlantMeteo.MeanReducer()),
     Cᵢ=PlantSimEngine.Integrate(PlantMeteo.MeanReducer()),
+    C꜀=PlantSimEngine.Integrate(PlantMeteo.MeanReducer()),
     Gₛ=PlantSimEngine.Integrate(PlantMeteo.DurationSumReducer()),
     Gₗw=PlantSimEngine.Integrate(PlantMeteo.DurationSumReducer()),
     Gbₕ=PlantSimEngine.Integrate(PlantMeteo.DurationSumReducer()),
@@ -179,12 +180,32 @@ function PlantSimEngine.run!(model::Monteith, status, environment, constants=Pla
     status.Dₗ = _leaf_esat(context, status.Tₗ) - _leaf_esat(context, environment.T) * environment.Rh
     γˢ = Rbₕ = Δ = zero(environment.T)
     status.Rn = status.Ra_SW_f
+    photo = PlantSimEngine.call_model(context, :photosynthesis)
     iter = zero(model.maxiter)
     # ?NB: We use iter = 0 and not 1 to get the right number of iterations at the end
     # of the for loop, because we use iter += one(iter) at the end (so it increments once again)
 
     # Iterative resolution of the energy balance
     for i in one(model.maxiter):model.maxiter
+
+        # FvcbIter needs the boundary conductance for the *current* trial,
+        # including the first one. It cannot read a previous step's Gbc.
+        # Leaf boundary conductance for heat (m s-1), one sided:
+        status.Gbₕ = gbₕ_free(environment.T, status.Tₗ, status.d, constants.Dₕ₀) +
+                     gbₕ_forced(environment.Wind, status.d)
+        # NB, in MAESPA we use Rni so we add the radiation conductance also (not here)
+
+        # Leaf boundary resistance for heat (s m-1):
+        Rbₕ = 1 / status.Gbₕ
+
+        # Leaf boundary resistance for water vapor (s m-1):
+        Rbᵥ = 1 / gbh_to_gbw(status.Gbₕ, constants.Gbₕ_to_Gbₕ₂ₒ)
+
+        # FvcbIter computes Cₛ internally and needs the total conductance
+        # across all exchanging faces. Monteith reports Gbc per face.
+        Gbc = ms_to_mol(status.Gbₕ, environment.T, environment.P, constants.R, constants.K₀) /
+              constants.Gbc_to_Gbₕ
+        status.Gbc = photo isa FvcbIter ? Gbc * model.aₛᵥ : Gbc
 
         # Update A, Gₛ, Gₗw, Cᵢ on the shared status:
         # Monteith owns A, Gₛ, Gₗw, and Cᵢ; photosynthesis calls are unpublished trials.
@@ -194,6 +215,7 @@ function PlantSimEngine.run!(model::Monteith, status, environment, constants=Pla
             sampled_environment=environment,
             publish=false,
         )
+        status.Gbc = Gbc
 
         # Leaf-surface resistance to water vapour, including any cuticular
         # pathway. The gas-exchange call supplies Gₗw explicitly; Monteith does
@@ -215,21 +237,6 @@ function PlantSimEngine.run!(model::Monteith, status, environment, constants=Pla
         # status.Ra_LW_f = (grey_body(environment.T,1.0) - grey_body(status.Tₗ, 1.0))*status.sky_fraction
 
         status.Rn = status.Ra_SW_f + status.Ra_LW_f
-
-        # Leaf boundary conductance for heat (m s-1), one sided:
-        status.Gbₕ = gbₕ_free(environment.T, status.Tₗ, status.d, constants.Dₕ₀) +
-                     gbₕ_forced(environment.Wind, status.d)
-        # NB, in MAESPA we use Rni so we add the radiation conductance also (not here)
-
-        # Leaf boundary resistance for heat (s m-1):
-        Rbₕ = 1 / status.Gbₕ
-
-        # Leaf boundary resistance for water vapor (s m-1):
-        Rbᵥ = 1 / gbh_to_gbw(status.Gbₕ, constants.Gbₕ_to_Gbₕ₂ₒ)
-
-        # Leaf boundary conductance for CO₂ (mol[CO₂] m-2 s-1):
-        status.Gbc = ms_to_mol(status.Gbₕ, environment.T, environment.P, constants.R, constants.K₀) /
-                     constants.Gbc_to_Gbₕ
 
         # Update Cₛ using boundary layer conductance to CO₂ and assimilation:
         status.Cₛ = min(environment.Cₐ, environment.Cₐ - status.A / (status.Gbc * model.aₛᵥ))
@@ -262,6 +269,11 @@ function PlantSimEngine.run!(model::Monteith, status, environment, constants=Pla
     status.H = sensible_heat(status.Rn, environment.VPD, γˢ, Rbₕ, environment.Δ, environment.ρ,
         model.aₛₕ, constants.Cₚ)
 
+    # Publish chloroplast CO₂ from the accepted transport trial. The
+    # standard models assume no mesophyll resistance, hence C꜀ = Cᵢ.
+    if photo isa Union{Fvcb,FvcbIter,ConstantAGs}
+        status.C꜀ = status.Cᵢ
+    end
     status.iter = iter
 
     _check_balance(context, iter, model.maxiter)

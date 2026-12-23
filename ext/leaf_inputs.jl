@@ -1,11 +1,15 @@
-# A work item owns one leaf, including all unpublished photosynthesis trials.
-# Keep the layout in Monteith output order so write-back can use the same schema.
-const LEAF_OUTPUTS = keys(PSE.outputs_(PB.Monteith()))
-const EMPTY_LEAF = NamedTuple{LEAF_OUTPUTS}(map(values(PSE.outputs_(PB.Monteith()))) do x
-    x isa Integer ? Int32(0) : NaN32
-end)
+# A work item owns a single object, including its unpublished local trials.
+function _device_outputs(model)
+    outputs = PSE.outputs_(model)
+    return NamedTuple{keys(outputs)}(map(values(outputs)) do x
+        x isa Integer ? Int32(0) : NaN32
+    end)
+end
 
-# The kernel shares the three scalar run! methods. Only device-specific
+const EMPTY_LEAF = _device_outputs(PB.Monteith())
+const LEAF_OUTPUTS = keys(EMPTY_LEAF)
+
+# The kernel shares the scalar run! methods. Only device-specific
 # precision and error handling live here. PlantMeteo.e_sat uses Float64.
 PB._leaf_esat(::PSE.KernelContext, T::Float32) =
     0.61375f0 * exp((17.502f0 * T) / (T + 240.97f0))
@@ -48,18 +52,10 @@ function _leaf_model(m::PB.Monteith{<:LeafFloat,<:Integer})
 end
 
 function _leaf_constants(c)
-    return (R=_leaf_float(c.R), K₀=_leaf_float(c.K₀), σ=_leaf_float(c.σ),
+    return (J_to_umol=_leaf_float(c.J_to_umol), R=_leaf_float(c.R), K₀=_leaf_float(c.K₀), σ=_leaf_float(c.σ),
         Dₕ₀=_leaf_float(c.Dₕ₀), Cₚ=_leaf_float(c.Cₚ),
         Gbₕ_to_Gbₕ₂ₒ=_leaf_float(c.Gbₕ_to_Gbₕ₂ₒ),
         Gbc_to_Gbₕ=_leaf_float(c.Gbc_to_Gbₕ), Gsc_to_Gsw=_leaf_float(c.Gsc_to_Gsw))
-end
-
-function _leaf_weather(env)
-    e = (T=_leaf_float(env.T), Cₐ=_leaf_float(env.Cₐ), Rh=_leaf_float(env.Rh),
-        P=_leaf_float(env.P), ε=_leaf_float(env.ε), Wind=_leaf_float(env.Wind),
-        γ=_leaf_float(env.γ), VPD=_leaf_float(env.VPD), Δ=_leaf_float(env.Δ), ρ=_leaf_float(env.ρ))
-    e.Wind >= 0 || throw(DomainError(env.Wind, "Wind speed must be nonnegative"))
-    return e
 end
 
 # Pack only external inputs. Assimilation, surface CO₂ and leaf temperature
@@ -71,10 +67,83 @@ function _leaf_inputs(::PB.Monteith, s)
     width > 0 || throw(DomainError(s.d, "Leaf width must be positive"))
     return (Ra_SW_f=_leaf_float(s.Ra_SW_f), sky_fraction=_leaf_float(s.sky_fraction), d=width)
 end
-function _leaf_inputs(::PB.Fvcb, s)
+function _leaf_inputs(::Union{PB.Fvcb,PB.FvcbIter,Transport}, s)
     s.aPPFD isa LeafValue || return nothing
     s.aPPFD >= 0 || throw(DomainError(s.aPPFD, "Photon irradiance must be nonnegative"))
     return (aPPFD=_leaf_float(s.aPPFD),)
 end
 _leaf_inputs(::PB.Tuzet, s) = s.Ψₗ isa LeafValue ? (Ψₗ=_leaf_float(s.Ψₗ),) : nothing
 _leaf_inputs(::Union{PB.ConstantAGs,PB.Medlyn,PB.ConstantGs}, s) = NamedTuple()
+_leaf_inputs(m::PB.CuticularConductance, s) = _leaf_inputs(m.stomata, s)
+
+# Standalone processes read the fields their parent would otherwise supply.
+# A photosynthesis root owns A and sometimes Cₛ, so its stomatal child
+# contributes only the missing external drivers. Keep each field unique.
+function _project_fields(source, names)
+    vals = map(name -> getproperty(source, name), names)
+    all(x -> x isa LeafValue, vals) || return nothing
+    return NamedTuple{names}(map(_leaf_float, vals))
+end
+_external_inputs(m, s) = _project_fields(s, keys(PSE.inputs_(m)))
+_photo_inputs(m::Photosynthesis, s) = _external_inputs(m, s)
+_photo_inputs(::PB.Medlyn, s) = _project_fields(s, (:Dₗ,))
+_photo_inputs(m::PB.CuticularConductance, s) = _photo_inputs(m.stomata, s)
+_photo_inputs(m, s) = _leaf_inputs(m, s)
+_inputs_for(::Photosynthesis) = _photo_inputs
+_inputs_for(::Stomata) = _external_inputs
+_inputs_for(m) = _leaf_inputs
+
+_leaf_model(m::PB.ConstantA{<:LeafFloat}) = PB.ConstantA(_leaf_float(m.A))
+# Only assimilation is computed. Monteith needs prescribed conductance
+# for these pairings, so preserve the scalar energy-only contract.
+_leaf_inputs(::Union{PB.ConstantA,PB.FvcbRaw}, s) = nothing
+
+function _leaf_model(m::PB.CuticularConductance{M,<:LeafFloat}) where {M}
+    inner = _leaf_model(m.stomata)
+    isnothing(inner) && return nothing
+    return PB.CuticularConductance(inner; gcw=_leaf_float(m.gcw), co2_ratio=_leaf_float(m.co2_ratio))
+end
+
+function _leaf_model(m::Transport)
+    base = _leaf_model(m.base)
+    isnothing(base) && return nothing
+    m.gm isa LeafFloat || return nothing
+    # Inf is the model's explicit no-mesophyll-resistance limit.
+    gm = m.gm == Inf ? Inf32 : _leaf_float(m.gm)
+    gm > 0 || throw(DomainError(m.gm, "gm must remain positive in Float32"))
+    return _transport_model(m, base, gm)
+end
+_transport_model(::PB.FvcbMarquez, base, gm) = PB.FvcbMarquez(; base, gm)
+_transport_model(::PB.FvcbRectangularMarquez, base, gm) = PB.FvcbRectangularMarquez(; base, gm)
+_transport_model(m::PB.JohnsonBerry, base, gm) = PB.JohnsonBerry(; base, gm,
+    Cb6fMaxRef=_leaf_float(m.Cb6fMaxRef), nL_ref=_leaf_float(m.nL_ref), nC_ref=_leaf_float(m.nC_ref))
+_transport_model(m::PB.JohnsonBerryThermal, base, gm) = PB.JohnsonBerryThermal(; base, gm,
+    Cb6fMaxRef=_leaf_float(m.Cb6fMaxRef), nL_ref=_leaf_float(m.nL_ref), nC_ref=_leaf_float(m.nC_ref),
+    Eₐb=_leaf_float(m.Eₐb), Hd_eff=_leaf_float(m.Hd_eff), Δₛ_eff=_leaf_float(m.Δₛ_eff))
+
+_leaf_model(m::PB.Q10MaintenanceRespiration{<:LeafFloat}) =
+    PB.Q10MaintenanceRespiration(_float_fields(m)...)
+function _leaf_inputs(m::PB.Q10MaintenanceRespiration, s)
+    fields = _external_inputs(m, s)
+    isnothing(fields) && return nothing
+    fields.structural_mass_gDM >= 0 || throw(ArgumentError("Negative organ dry mass"))
+    return fields
+end
+
+@inline function PSE.run!(m::PB.Q10MaintenanceRespiration, s, env, c, ::PSE.KernelContext)
+    daily, rate = PB._maintenance_rates(m, s.structural_mass_gDM, s.organ_temperature_C)
+    s.Rm_gCH2O_per_day_at_T = s.organ_temperature_C > c.K₀ ? daily : NaN32
+    s.Rm_CO2_umol_s = rate
+    return nothing
+end
+
+function PB._transport_failure(error, ::PSE.KernelContext, status)
+    status.A = NaN32
+    status.Gₗw = NaN32
+    return nothing
+end
+
+# As on the host, a bare stomatal model is invalid for transport. The
+# non-finite marker is rejected before any row in the batch is published.
+PB._transport_cuticle(::Union{PB.Medlyn,PB.Tuzet,PB.ConstantGs}, ::PSE.KernelContext) =
+    (NaN32, NaN32)

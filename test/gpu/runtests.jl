@@ -74,11 +74,16 @@ end
         @test final_state(gpu, 7).A == 12.5
     end
 
-    unsupported() = leaf_scene(medlyn; n=4, photo=FvcbIter())
+    unsupported() = leaf_scene(Medlyn(Float16(0.03), Float16(12)); n=4)
     fallback = run!(unsupported(); executor=PSE.GPU(driver), performance=true)
     @test gpu_batches(fallback) == 0
     @test final_state(fallback, 3).A == final_state(run!(unsupported()), 3).A
     @test_throws ArgumentError run!(unsupported(); executor=PSE.GPU(driver; strict=true))
 end
+
+include("light.jl")
+include("iterative.jl")
+include("physiology.jl")
+include("gas_exchange.jl")
 
 end

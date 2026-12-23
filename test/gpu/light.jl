@@ -43,6 +43,11 @@ end
         end
     end
 
+    # As LAI approaches zero, the mean absorbed flux tends to incident flux × k.
+    sparse = run!(light_scene(BeerShortwave(0.5, 0.35); lai=(1e-8, 2.0)); constants, executor)
+    @test final_state(sparse, 1).aPPFD_leaf_mean ≈ 300 * 0.5 * 4 rtol=2e-6
+    @test final_state(sparse, 1).Ra_SW_f_leaf_mean ≈ 300 * 0.5 + 250 * 0.35 rtol=2e-6
+
     # A bare canopy intercepts no light. Only its per-leaf mean is undefined.
     bare = run!(light_scene(Beer(0.5); lai=(0.0, 2.0)); executor)
     @test final_state(bare, 1).aPPFD == 0

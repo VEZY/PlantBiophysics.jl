@@ -63,8 +63,8 @@ PlantSimEngine.variable_contracts_(::BeerShortwave) = (
     aPPFD=GROUND_PAR_PHOTON_FLUX_CONTRACT,
 )
 function PlantSimEngine.run!(model::BeerShortwave, status, environment, constants, context)
-    status.Ra_PAR_f = environment.Ri_PAR_f * (one(model.k_PAR) - exp(-model.k_PAR * status.LAI))
-    status.Ra_NIR_f = environment.Ri_NIR_f * (one(model.k_NIR) - exp(-model.k_NIR * status.LAI))
+    status.Ra_PAR_f = environment.Ri_PAR_f * _beer_absorbed_fraction(model.k_PAR * status.LAI)
+    status.Ra_NIR_f = environment.Ri_NIR_f * _beer_absorbed_fraction(model.k_NIR * status.LAI)
     status.aPPFD = status.Ra_PAR_f * constants.J_to_umol
     status.Ra_SW_f = status.Ra_PAR_f + status.Ra_NIR_f
 end

@@ -118,7 +118,7 @@ Modify the first argument in place for A, Gₛ and Cᵢ:
     - `aPPFD` (μmol[photon] m[leaf]⁻² s⁻¹): absorbed Photosynthetic
       Photon Flux Density per unit reference leaf surface area. For geometry-resolved
       light, this is the represented mesh surface area (`:surface_area`).
-    - `Gbc` (mol m-2 s-1): boundary conductance for CO₂
+    - `Gbc` (mol m-2 s-1): boundary conductance for CO₂ across all exchanging faces
     - `Dₗ` (kPa): is the difference between the vapour pressure at the leaf surface and the
     saturated air vapour pressure in case you're using the stomatal conductance model of [`Medlyn`](@ref).
 - `status`: A status, usually the leaf status (*i.e.* leaf.status)
@@ -239,21 +239,22 @@ Net assimilation following the Farquhar–von Caemmerer–Berry (FvCB) model for
 (Farquhar et al., 1980; von Caemmerer and Farquhar, 1981)
 """
 function Fvcb_net_assimilation(Cᵢ, Vⱼ, Γˢ, VcMax, Km, Rd, TPU)
-    # Electron-transport-limited rate of CO₂ assimilation (RuBP regeneration-limited):
-    Wⱼ = Vⱼ * (Cᵢ - Γˢ) / (Cᵢ + 2 * Γˢ)
+    # Apply the limitation before multiplying by Cᵢ - Γˢ. Its sign
+    # changes below compensation, even in darkness when Vⱼ is zero.
+    Wⱼ = Vⱼ / (Cᵢ + 2 * Γˢ)
     # See Von Caemmerer, Susanna. 2000. Biochemical models of leaf photosynthesis.
     # Csiro publishing, eq. 2.23.
     # NB: here the equation is modified because we use Vⱼ instead of J, but it is the same.
 
     # Rubisco-carboxylation-limited rate of CO₂ assimilation (RuBP activity-limited):
-    Wᵥ = VcMax * (Cᵢ - Γˢ) / (Cᵢ + Km)
+    Wᵥ = VcMax / (Cᵢ + Km)
 
     # With no glycolate diversion (ag = 0), the CO₂ terms cancel. Use
     # the continuous limit at Cᵢ = Γˢ instead of evaluating 0 / 0.
     Wₚ = 3 * TPU
 
     # Net assimilation (μmol m-2 s-1):
-    A = min(Wᵥ, Wⱼ, Wₚ) - Rd
+    A = min(min(Wᵥ, Wⱼ) * (Cᵢ - Γˢ), Wₚ) - Rd
     return A
 end
 

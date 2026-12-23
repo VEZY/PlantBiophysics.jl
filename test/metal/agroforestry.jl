@@ -76,7 +76,7 @@ end
     AgroforestryTiming.measure(n; repeats=5)
 
 Median milliseconds and Julia heap bytes allocated per warm step. Each sample
-advances four hours with the same weather cycle. Check all 14 Monteith
+advances four hours with the same weather cycle. Check all Monteith
 outputs at each hour on every leaf. Run e.g. `measure(12; repeats=1)`
 before `map(measure, (10_000, 100_000))` on a machine with enough memory.
 """

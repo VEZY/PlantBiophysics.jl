@@ -5,7 +5,7 @@
     function carbon_scene(photo)
         light = (0., 4., 450., 1300.)
         leaves = map(eachindex(light)) do i
-            inputs = photo isa FvcbRaw ? (Cᵢ=(300., 245., 42.75, 350.)[i],) :
+            inputs = photo isa FvcbRaw ? (Cᵢ=(10., 245., 42.75, 350.)[i],) :
                 (Gbc=0.6 + 0.05i, Dₗ=1.)
             Object(i; scale=:Leaf, status=Status(;
                 aPPFD=light[i], Tₗ=i == 4 ? 29. : 25., inputs...))
@@ -28,6 +28,7 @@
         end
         @test final_state(gpu, 4).A > 0
         if photo isa FvcbRaw
+            @test final_state(gpu, 1).A ≈ -photo.RdRef atol=2e-6
             # At the reference temperature and Cᵢ = Γ*, only respiration remains.
             @test final_state(gpu, 3).A ≈ -photo.RdRef atol=2e-6
         else
