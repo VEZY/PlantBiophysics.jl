@@ -29,9 +29,8 @@ include("test/gpu/scene.jl")
 const PSE = PlantSimEngine
 PSE.available_devices()
 law = Medlyn(0.03, 12.)
-executor = PSE.GPU(strict=true)
-sim = run!(leaf_scene(law; n=4, photo=Fvcb(α=0.24)); executor, performance=true)
-get(PSE.Advanced.runtime_performance(sim).counts, :scheduled_gpu_batches, 0)
+executor = PSE.GPU()
+sim = run!(leaf_scene(law; n=4, photo=Fvcb(α=0.24)); executor)
 final_state(sim, 3).A
 ```
 
@@ -39,8 +38,9 @@ PlantBiophysics uses a single optional KernelAbstractions extension. Recent
 drivers load KernelAbstractions themselves. If your driver version leaves
 it unloaded, add it to the project and run `import KernelAbstractions`.
 Use `PSE.GPU(:CUDA; strict=true)`, for example, if several drivers are active.
-Omit the executor to run the scalar reference. Strict mode raises an
-error if the driver is missing or the Monteith batch declines execution.
+Omit the executor to run the scalar reference. `PSE.GPU()` allows CPU
+fallback. Use `PSE.GPU(strict=true)` to report a missing driver or
+a declined Monteith batch as an error.
 
 ## Change photosynthesis and keep Medlyn
 
@@ -63,8 +63,7 @@ scene = canopy(
     leaf_tree(:light_response, 1:4, law; photo=Fvcb(α=0.24)),
     leaf_tree(:forced, 5:8, law; photo=ConstantAGs(10.)),
 )
-mixed = run!(scene; executor, performance=true)
-@assert PSE.Advanced.runtime_performance(mixed).counts[:scheduled_gpu_batches] == 2
+mixed = run!(scene; executor)
 (final_state(mixed, 3).A, final_state(mixed, 7).A)
 ```
 
@@ -75,6 +74,16 @@ the resolved local calls and specializes its generic kernel for each
 combination of model types. [PlantBiophysics](../../ext/leaf_inputs.jl)
 specifies how to convert each supported model and its inputs to device
 precision. New model types need compatible scalar methods and conversions.
+
+## Optional diagnostics
+
+Use `performance=true` only when you want counters and timings. For
+example, check that the four leaves below share one scheduled GPU batch.
+
+```julia
+probe = run!(leaf_scene(law; n=4); executor=PSE.GPU(strict=true), performance=true)
+@assert PSE.Advanced.runtime_performance(probe).counts[:scheduled_gpu_batches] == 1
+```
 
 ## Check the selected backend
 

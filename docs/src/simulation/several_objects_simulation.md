@@ -125,18 +125,14 @@ the scalar simulation.
 import Metal
 const PSE = PlantSimEngine
 PSE.available_devices()
-gpu = run!(scene; steps=length(weather), outputs=:all,
-           executor=PSE.GPU(strict=true), performance=true)
-counts = PSE.Advanced.runtime_performance(gpu).counts
-@assert counts[:scheduled_gpu_batches] == length(weather)
+gpu = run!(scene; steps=length(weather), outputs=:all, executor=PSE.GPU())
 [(id, final_state(gpu, id).A) for id in (:sun_leaf, :shade_leaf)]
 ```
 
-The check expects three scheduled GPU batches for the three hours.
-Two leaves are enough to check execution. Measure larger scenes before
-choosing a threshold for `PSE.Auto`. Strict mode reports an unavailable
-driver or a declined Monteith batch. With `PSE.GPU()`, unsupported
-combinations can fall back to the CPU.
+With `PSE.GPU()`, unsupported combinations can fall back to the CPU.
+Use `PSE.GPU(strict=true)` to report an unavailable driver or a declined
+Monteith batch as an error. Measure larger scenes before choosing a
+threshold for `PSE.Auto`.
 
 ### Choose input types
 
@@ -180,9 +176,7 @@ function ensemble(light)
 end
 
 scalar = run!(ensemble(light); steps=1)
-device = run!(ensemble(light); steps=1,
-              executor=PSE.GPU(strict=true), performance=true)
-@assert PSE.Advanced.runtime_performance(device).counts[:scheduled_gpu_batches] == 1
+device = run!(ensemble(light); steps=1, executor=PSE.GPU(strict=true))
 assimilation = [final_state(device, i).A for i in eachindex(light)]
 @assert all(eachindex(light)) do i
     isapprox(assimilation[i], final_state(scalar, i).A; atol=3e-4, rtol=2e-4)
@@ -200,6 +194,19 @@ These 2,000 objects represent alternatives. Summing their fluxes would
 give a meaningless canopy total. If plants interact through shading,
 resource sharing or feedback, run a separate complete scene for each
 joint draw.
+
+### Optional diagnostics
+
+To count batches, enable `performance=true` on a separate run. This
+records timings and counters, which are off by default. Here we expect
+one scheduled Monteith batch per hour for all 2,000 objects.
+
+```julia
+probe = run!(ensemble(light); steps=length(weather),
+             executor=PSE.GPU(strict=true), performance=true)
+counts = PSE.Advanced.runtime_performance(probe).counts
+@assert counts[:scheduled_gpu_batches] == length(weather)
+```
 
 ## When a model needs values from other objects
 

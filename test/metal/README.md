@@ -17,9 +17,8 @@ PlantSimEngine.available_devices()
 
 law = Medlyn(0.03, 12.)
 cpu = run!(leaf_scene(law))
-gpu = run!(leaf_scene(law); executor=PlantSimEngine.GPU(strict=true), performance=true)
+gpu = run!(leaf_scene(law); executor=PlantSimEngine.GPU())
 (final_state(cpu, 3).A, final_state(gpu, 3).A)
-PlantSimEngine.Advanced.runtime_performance(gpu).counts[:scheduled_gpu_batches]
 ```
 
 The example keeps Monteith, Fvcb and the stomatal model in one ordinary
@@ -53,7 +52,7 @@ scene = canopy(
     leaf_tree(:b, 9:12, ConstantGs(0., 0.15)),
     leaf_tree(:c, 13:16, Tuzet(0.03, 12., -1.5, 2., 30.)),
 )
-mixed = run!(scene; executor=PlantSimEngine.GPU(strict=true), performance=true)
+mixed = run!(scene; executor=PlantSimEngine.GPU(strict=true))
 final_state(mixed, 10).Gₛ
 ```
 
