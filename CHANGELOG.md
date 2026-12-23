@@ -26,14 +26,27 @@
   and Monteith forward this value through their nested trial calls and publish
   the accepted state. Remove Monteith's optional-variable fallback. Custom
   providers must declare both conductance contracts; energy-only simulations
-  must prescribe water conductance explicitly. Standard models retain their
-  previous numerical predictions.
+  must prescribe water conductance explicitly.
 - Document a conditional high-light-fit/lower-light test of the four hypotheses,
   separate from unchanged-coefficient coupled transfer. The rectangular response
   and Johnson–Berry are close on this dataset; no universal winner is claimed.
 
 - Support PlantSimEngine 0.16 alongside 0.15 in simulations and benchmarks.
   The documentation also builds with PlantGeom 0.21.
+
+### Optional device execution
+
+- Add a KernelAbstractions extension for local light, photosynthesis,
+  stomatal conductance, energy balance and organ respiration models. This
+  requires a PlantSimEngine version with the batch API and an explicitly
+  loaded GPU driver. Older engines retain scalar execution.
+- Monteith publishes chloroplast CO₂ (`C꜀`) from the accepted transport
+  state. Its `Gbc` is per face. The iterative photosynthesis trial uses
+  the current conductance across all exchanging faces, including the first
+  iteration.
+- Correct the compensation limit and dark response at low CO₂ in
+  `FvcbRaw` and `FvcbIter`. Test relative convergence using the magnitude
+  of assimilation when the net flux is negative.
 
 ## 0.18.1
 

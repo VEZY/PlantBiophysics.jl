@@ -95,11 +95,13 @@ include("test/gpu/runtests.jl")
 ```
 
 The test imports the selected driver, verifies the backend of the device
-buffers and compares all 14 Monteith outputs with scalar Float64 results.
+buffers and compares all Monteith outputs with scalar Float64 results.
 It exercises Fvcb and ConstantAGs with Medlyn, ConstantGs and Tuzet, then the two
 photosynthesis models with Medlyn in one scene, including a per-leaf
 override of the prescribed assimilation. It also checks CPU fallback
-for FvcbIter and the strict-mode error.
+for Float16 parameters and the strict-mode error. Additional cases exercise
+light interception, organ respiration, standalone gas exchange, and the four
+transport models coupled to Monteith through a cuticular pathway.
 The [Metal tests](../metal/README.md) cover growth, spatial weather,
 compiled kernel inspection and timing. Run the common test on each target
 GPU before claiming hardware support.

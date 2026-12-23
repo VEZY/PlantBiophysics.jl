@@ -24,7 +24,7 @@ gpu = run!(leaf_scene(law); executor=PlantSimEngine.GPU())
 The example keeps Monteith, Fvcb and the stomatal model in one ordinary
 `CompositeModelTemplate`. The two nested trials inside Monteith stay
 unpublished. One Metal work item runs the full iteration for one leaf.
-Only the 14 Monteith outputs are written back. The kernel uses Float32
+Only the Monteith outputs are written back. The kernel uses Float32
 throughout, even when the host model uses Float64. The error depends on the
 inputs and the convergence threshold.
 
@@ -86,9 +86,9 @@ replacement at the same batch size receives its own parameters and
 local calls. Exceeding capacity reallocates the arrays. A full rebind
 without a reliable list of changed targets rebuilds the workspace.
 
-The extension accepts Fvcb and ConstantAGs with Medlyn, ConstantGs or
-Tuzet and Float32 or Float64 model parameters. With `GPU()`, unsupported
-combinations such as FvcbIter, nonlocal calls and child inputs requiring
+See the [device model table](../../docs/src/extending/implement_a_model.md)
+for supported processes. Use Float32 or Float64 parameters. With `GPU()`,
+custom laws without a device method, nonlocal calls and child inputs requiring
 temporal materialization fall back to scalar execution. With
 `GPU(strict=true)`, a declined Monteith batch raises an error.
 A non-finite device result raises an error before any leaf in that
@@ -96,17 +96,17 @@ batch is updated. The engine never replays a partially executed kernel.
 
 ## Inspect the compiled calculation
 
-Run `include("inspect.jl")` to compile both photosynthesis models with all
+Run `include("inspect.jl")` to compile Fvcb and ConstantAGs with all
 three stomatal laws. For each of the six combinations the script checks
 that Metal emits one kernel entry per launch without a call to
 `gpu_gc_pool_alloc` in the Apple intermediate representation. For one
-leaf it compares all 14 outputs with `PlantSimEngine.kernel_step` on the
+leaf it compares all outputs with `PlantSimEngine.kernel_step` on the
 CPU using the same Float32 inputs. To inspect the two calculations
 with Medlyn, use `InspectLeafKernel.inspect(law).air` and
 `InspectLeafKernel.inspect(law; photo=ConstantAGs(10.)).air`.
 
 Run `include("runtests.jl")` to check two steps of output history for each law,
-the mixed scene, a parameter override, and scalar fallback with FvcbIter.
+the mixed scene, a parameter override, and scalar fallback with Float16 model parameters.
 The lifecycle test changes the irradiance, then replaces a leaf while
 keeping the number of objects fixed. It checks continued GPU execution.
 The spatial test changes two cells from shared to distinct weather and back.
@@ -162,7 +162,7 @@ The largest scene can use several GB of memory.
 for the same timed cycles. These counts exclude device memory. Compare
 them across scene sizes to detect per-leaf allocations on the host.
 
-A separate cycle compares all 14 Monteith outputs for every leaf and
+A separate cycle compares all Monteith outputs for every leaf and
 hour with scalar Float64 results. Iteration counts must match. Floating
 point checks use `rtol=2e-4` and `atol=3e-4`, except for sensible heat
 near zero where cancellation in Float32 warrants an absolute tolerance

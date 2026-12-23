@@ -134,6 +134,34 @@ Use `PSE.GPU(strict=true)` to report an unavailable driver or a declined
 Monteith batch as an error. Measure larger scenes before choosing a
 threshold for `PSE.Auto`.
 
+### Change the transport hypothesis
+
+Reuse the same weather for two leaves. Select the electron transport model
+and explicitly add the water and CO₂ pathways through the cuticle.
+The example uses a mesophyll conductance of 0.3 mol CO₂ m⁻² s⁻¹.
+Use `gm=Inf` for negligible mesophyll resistance.
+
+```julia
+transport = (
+    ModelSpec(Monteith(maxiter=100); name=:energy_balance, on=Many(scale=:Leaf)),
+    ModelSpec(JohnsonBerryThermal(gm=0.3); name=:photosynthesis, on=Many(scale=:Leaf)),
+    ModelSpec(CuticularConductance(Medlyn(0.03, 12.); gcw=0.004);
+              name=:stomatal_conductance, on=Many(scale=:Leaf)),
+)
+leaves = [Object(i; scale=:Leaf, status=Status(aPPFD=q,
+    Ra_SW_f=0.45q, sky_fraction=0.8, d=0.03)) for (i, q) in enumerate((600., 1500.))]
+canopy = CompositeModel(leaves...; applications=transport, environment=weather)
+result = run!(canopy; steps=length(weather), executor=PSE.GPU(strict=true))
+leaf = final_state(result, 2)
+@assert isapprox(leaf.C꜀, leaf.Cᵢ - leaf.A / 0.3; atol=1e-4)
+```
+
+Monteith publishes chloroplast CO₂ (`C꜀`) from the accepted trial.
+With `Fvcb`, `FvcbIter` or `ConstantAGs`, the model assumes negligible
+mesophyll resistance and publishes `C꜀ = Cᵢ`. The conversion to the
+cuticular model requires a stomatal intercept that excludes cuticular loss.
+See [supported models and coupling limits](../extending/implement_a_model.md).
+
 ### Choose input types
 
 Keep the ordinary `Float64` values used above. For the supported models,
@@ -153,7 +181,7 @@ Use `strict=true` to detect the decline.
 Compare GPU results against fresh scalar runs with the same weather,
 including the iteration count and the balance `Rn - H - λE`.
 See [how to add a model](../extending/implement_a_model.md)
-for supported combinations and [the driver example](https://github.com/VEZY/PlantBiophysics.jl/tree/aaf0bbf0504e56f24061d5677116c4790c74bf67/test/gpu)
+for supported combinations and [the driver example](https://github.com/VEZY/PlantBiophysics.jl/tree/44e4555fa75e083d0fedc38c1f0d26080a47cf29/test/gpu)
 for a scene with two photosynthesis models.
 
 ### Run many independent light conditions in one batch
