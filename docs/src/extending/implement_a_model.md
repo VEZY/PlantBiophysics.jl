@@ -118,7 +118,7 @@ Start with a direct calculation so that you can compare it with the equation:
 
 ```@example new_model
 meteo = Atmosphere(T=20.0, Wind=1.0, P=101.3, Rh=0.65, duration=Hour(1))
-status = Status(A=20.0, Cₛ=400.0, Gₛ=0.0)
+status = Status(A=20.0, Cₛ=400.0, Gₛ=0.0, Gₗw=0.0)
 run!(stomata, status, meteo, PlantMeteo.Constants(), nothing)
 expected = max(stomata.gs_min, stomata.g0 + stomata.g1 * meteo.Rh / status.Cₛ * status.A)
 @assert isapprox(status.Gₛ, expected)

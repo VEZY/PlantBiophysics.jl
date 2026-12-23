@@ -80,7 +80,7 @@ leaf_rows = subset(
 )
 
 leaf_results = unstack(
-    select(leaf_rows, :timestep, :object_id, :variable, :value),
+    DataFrames.select(leaf_rows, :timestep, :object_id, :variable, :value),
     [:timestep, :object_id],
     :variable,
     :value,
