@@ -52,7 +52,7 @@ The water-to-CO₂ conversion comes from `Constants().Gsc_to_Gsw` (1.57 in the
 current defaults), rather than a second hardcoded 1.6. Previous conference
 coefficients need an explicit conversion or refitting. Wrapped stomatal
 intercepts and floors remain stomatal CO₂ quantities; see
-[the conductance guide](gs.md#include-the-cuticle).
+[the conductance guide](gs.md#Include-the-cuticle).
 
 The calculation assumes ambient humidity represents the external
 leaf-surface humidity. Monteith retains its ordinary boundary-layer

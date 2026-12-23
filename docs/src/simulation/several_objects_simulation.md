@@ -80,7 +80,7 @@ leaf_rows = subset(
 )
 
 leaf_results = unstack(
-    select(leaf_rows, :timestep, :object_id, :variable, :value),
+    DataFrames.select(leaf_rows, :timestep, :object_id, :variable, :value),
     [:timestep, :object_id],
     :variable,
     :value,
@@ -99,6 +99,50 @@ Dict(
     for object in model_objects(scene; scale=:Leaf)
 )
 ```
+
+## Run the same leaves on a GPU
+
+With a version of PlantSimEngine that provides `run_kernel_batch!`, the
+same three applications can run together on a GPU. The two leaves form
+one Monteith batch per hour. Each row keeps its own inputs.
+
+| Leaf | Photon flux `aPPFD` | Absorbed shortwave `Ra_SW_f` | Width `d` |
+| --- | ---: | ---: | ---: |
+| `:sun_leaf` | 1500 | 20 | 0.03 |
+| `:shade_leaf` | 600 | 8 | 0.02 |
+
+One GPU work item solves each leaf's energy balance. It calls `Fvcb`
+and `Medlyn` during the iterations. The two leaves share the hour's
+weather and keep separate trial temperatures and conductances.
+
+Install a driver in your simulation project. Use `Metal` on Apple silicon,
+or substitute `CUDA`, `AMDGPU` or `oneAPI` for your device. If the driver
+leaves KernelAbstractions unloaded, add and import it too. Rebuild the
+scene with the first code block above, then run this block in place of
+the scalar simulation.
+
+```julia
+import Metal
+const PSE = PlantSimEngine
+PSE.available_devices()
+gpu = run!(scene; steps=length(weather), outputs=:all,
+           executor=PSE.GPU(strict=true), performance=true)
+counts = PSE.Advanced.runtime_performance(gpu).counts
+@assert counts[:scheduled_gpu_batches] == length(weather)
+[(id, final_state(gpu, id).A) for id in (:sun_leaf, :shade_leaf)]
+```
+
+The check expects three scheduled GPU batches for the three hours.
+Two leaves are enough to check execution. Measure larger scenes before
+choosing a threshold for `PSE.Auto`. Strict mode reports an unavailable
+driver or a declined Monteith batch. With `PSE.GPU()`, unsupported
+combinations can fall back to the CPU.
+
+The leaf calculation uses `Float32` on the device. Compare the results
+against fresh scalar runs with the same weather, including the iteration
+count and the balance `Rn - H - λE`. See [how to add a model](../extending/implement_a_model.md)
+for supported combinations and [the driver example](https://github.com/VEZY/PlantBiophysics.jl/tree/aaf0bbf0504e56f24061d5677116c4790c74bf67/test/gpu)
+for a scene with two photosynthesis models.
 
 ## When a model needs values from other objects
 
