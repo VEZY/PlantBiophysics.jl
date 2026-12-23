@@ -44,7 +44,7 @@ only(model_objects(scene)).status.aPPFD
 function PlantSimEngine.run!(model::Beer, status, environment, constants, context=nothing)
     status.aPPFD =
         environment.Ri_PAR_f *
-        (1.0 - exp(-model.k * status.LAI)) *
+        (one(model.k) - exp(-model.k * status.LAI)) *
         constants.J_to_umol
 end
 

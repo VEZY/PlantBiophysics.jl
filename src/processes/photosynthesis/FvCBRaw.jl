@@ -98,18 +98,14 @@ Modify the first argument in place for A, the carbon assimilation (μmol[CO₂] 
     - `aPPFD` (μmol[photon] m[leaf]⁻² s⁻¹): absorbed Photosynthetic
       Photon Flux Density per unit reference leaf surface area. For geometry-resolved
       light, this is the represented mesh surface area (`:surface_area`).
-    - `Cₛ` (ppm): Air CO₂ concentration at the leaf surface
-    - `Dₗ` (kPa): vapour pressure difference between the surface and the saturated
-    air vapour pressure in case you're using the stomatal conductance model of [`Medlyn`](@ref).
+    - `Cᵢ` (ppm): intercellular CO₂ concentration
 - `status`: A status, usually the leaf status (*i.e.* leaf.status)
 - `constants = PlantMeteo.Constants()`: physical constants. See `PlantMeteo.Constants` for more details
 
 # Note
 
-`Tₗ`, `aPPFD`, `Cₛ` (and `Dₗ` if you use [`Medlyn`](@ref)) must be initialized by providing
-them as keyword arguments (see examples). If in doubt, it is simpler to compute the energy
-balance of the leaf with the photosynthesis to get those variables. See
-[`AbstractEnergy_BalanceModel`](@ref) for more details.
+Supply `Tₗ`, `aPPFD` and `Cᵢ` in the status. This model takes intercellular
+CO₂ as an input and has no stomatal dependency.
 
 # Examples
 
@@ -157,11 +153,7 @@ function PlantSimEngine.run!(m::FvcbRaw, status, environment=nothing, constants=
     Rd = arrhenius(m.RdRef, m.Eₐᵣ, Tₖ, Tᵣₖ, constants.R)
     J = get_J(status.aPPFD, JMax, m.α, m.θ) # in μmol m-2 s-1
     Vⱼ = J / 4
-    Wⱼ = Vⱼ * (status.Cᵢ - Γˢ) / (status.Cᵢ + 2.0 * Γˢ) # also called Aⱼ
-    Wᵥ = VcMax * (status.Cᵢ - Γˢ) / (status.Cᵢ + Km)
-    ag = 0.0
-    Wₚ = (status.Cᵢ - Γˢ) * 3 * m.TPURef / (status.Cᵢ - (1 .+ 3 * ag) * Γˢ)
-    status.A = min(Wᵥ, Wⱼ, Wₚ) - Rd
+    status.A = Fvcb_net_assimilation(status.Cᵢ, Vⱼ, Γˢ, VcMax, Km, Rd, m.TPURef)
 
     return status.A
 end
