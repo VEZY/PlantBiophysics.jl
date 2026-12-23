@@ -2,6 +2,7 @@ module LeafGPUTests
 
 using Test
 include("scene.jl")
+include("repeated.jl")
 const PSE = PlantSimEngine
 
 # Use a fresh session with the selected driver installed. Its import alone
@@ -73,6 +74,8 @@ end
         @test final_state(gpu, 5).A == final_state(gpu, 8).A == 10.
         @test final_state(gpu, 7).A == 12.5
     end
+
+    check_repeated_steps(PSE.GPU(driver; strict=true))
 
     unsupported() = leaf_scene(Medlyn(Float16(0.03), Float16(12)); n=4)
     fallback = run!(unsupported(); executor=PSE.GPU(driver), performance=true)

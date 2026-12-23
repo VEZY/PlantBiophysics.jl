@@ -20,8 +20,9 @@ Pkg.add(["PlantMeteo", "Metal"])
 
 This example uses Metal on Apple silicon. The engine also accepts
 `CUDA`, `AMDGPU` and `oneAPI`. To try another driver, replace `Metal`
-in the installation and import steps. Hardware verification so far
-covers Apple silicon only.
+in the installation and import steps. The common tests have run on Apple
+silicon and an NVIDIA A100. On NVIDIA, the tested combination was
+CUDA.jl 6.6.0 with KernelAbstractions.jl 0.10.9.
 
 ```julia
 import Metal
@@ -99,7 +100,9 @@ buffers and compares all Monteith outputs with scalar Float64 results.
 It exercises Fvcb and ConstantAGs with Medlyn, ConstantGs and Tuzet, then the two
 photosynthesis models with Medlyn in one scene, including a per-leaf
 override of the prescribed assimilation. It also checks CPU fallback
-for Float16 parameters and the strict-mode error. Additional cases exercise
+for Float16 parameters and the strict-mode error. A longer run advances
+2,048 leaves for 64 steps to catch device memory exhaustion that small
+scenes can miss. Additional cases exercise
 light interception, organ respiration, standalone gas exchange, and the four
 transport models coupled to Monteith through a cuticular pathway.
 The [Metal tests](../metal/README.md) cover growth, spatial weather,

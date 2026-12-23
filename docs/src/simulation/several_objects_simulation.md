@@ -134,6 +134,11 @@ Use `PSE.GPU(strict=true)` to report an unavailable driver or a declined
 Monteith batch as an error. Measure larger scenes before choosing a
 threshold for `PSE.Auto`.
 
+On NVIDIA, install CUDA.jl 6.6 or later in the 6.x series and replace
+`import Metal` with `import CUDA`. CUDA.jl loads a compatible version of
+KernelAbstractions. You can check the selected device with
+`PSE.available_devices()`.
+
 ### Change the transport hypothesis
 
 Reuse the same weather for two leaves. Select the electron transport model

@@ -40,7 +40,7 @@ include("processes/energy/energy_balance.jl")
 include("conversions.jl")
 
 # γ_star
-include("processes/γ_star.jl")
+include("processes/gamma_star.jl")
 
 # Light interception
 include("processes/light/Beer.jl")

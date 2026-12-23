@@ -3,6 +3,7 @@ module LeafMetalTests
 using Test
 import KernelAbstractions, Metal
 include("../gpu/scene.jl")
+include("../gpu/repeated.jl")
 const PSE = PlantSimEngine
 const EA = PSE.EnvironmentAPI
 
@@ -209,21 +210,7 @@ end
         check_leaf_outputs(reference, actual, [2, 4, (6:(capacity + 6))...])
     end
 
-    # A heap-allocated trial status on Metal exhausted its device pool after
-    # several launches. Reuse the same simulation for many more work items.
-    @testset "Repeated work items keep their state private" begin
-        n, steps = 2048, 64
-        reference = run!(leaf_scene(medlyn; n); steps)
-        sim = run!(leaf_scene(medlyn; n); executor=PSE.GPU(), performance=true)
-        continue!(sim; steps=steps - 1)
-        @test PSE.Advanced.runtime_performance(sim).counts[:scheduled_gpu_batches] == steps
-        for name in keys(PSE.outputs_(Monteith()))
-            @test all(1:n) do i
-                isapprox(getproperty(final_state(reference, i), name),
-                    getproperty(final_state(sim, i), name); atol=3e-4, rtol=2e-4)
-            end
-        end
-    end
+    check_repeated_steps(PSE.GPU(:Metal; strict=true))
 end
 
 end
