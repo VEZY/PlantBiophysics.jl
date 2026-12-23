@@ -17,7 +17,7 @@ which is handled separately by the energy-balance model.
 | [`Medlyn`](@ref) | Describe the response to assimilation, CO₂, and air dryness. | `A`, `Cₛ`, `Dₗ` |
 | [`Tuzet`](@ref) | Include stomatal closure as leaf water potential decreases. | `A`, `Cₛ`, `Ψₗ` |
 | [`ConstantGs`](@ref) | Prescribe a measured conductance or make a controlled comparison. | None |
-| [`CuticularConductance`](@ref) | Add a parallel cuticular pathway to a stomatal model. | The wrapped model's inputs and `A` |
+| [`CuticularConductance`](@ref) | Add a parallel cuticular pathway to a stomatal model. | None for `ConstantGs`, otherwise the wrapped model's inputs and `A` |
 
 The examples below run each model alone with prescribed assimilation.
 In a [photosynthesis simulation](photosynthesis.md), `Fvcb` calculates

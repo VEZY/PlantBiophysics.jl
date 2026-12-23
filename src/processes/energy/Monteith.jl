@@ -225,7 +225,7 @@ function PlantSimEngine.run!(model::Monteith, status, environment, constants=Pla
         Rbₕ = 1 / status.Gbₕ
 
         # Leaf boundary resistance for water vapor (s m-1):
-        Rbᵥ = 1 / _leaf_gbw(context, status.Gbₕ, constants)
+        Rbᵥ = 1 / gbh_to_gbw(status.Gbₕ, constants.Gbₕ_to_Gbₕ₂ₒ)
 
         # Leaf boundary conductance for CO₂ (mol[CO₂] m-2 s-1):
         status.Gbc = ms_to_mol(status.Gbₕ, environment.T, environment.P, constants.R, constants.K₀) /
@@ -265,10 +265,6 @@ function PlantSimEngine.run!(model::Monteith, status, environment, constants=Pla
     status.iter = iter
 
     _check_balance(context, iter, model.maxiter)
-
-    # Transpiration (mol[H₂O] m-2 s-1):
-    # ET = status.λE / environment.λ * constants.Mₕ₂ₒ
-    # ET / constants.Mₕ₂ₒ to get mm s-1 <=> kg m-2 s-1 <=> l m-2 s-1
 
     nothing
 end
@@ -349,6 +345,9 @@ sensible_heat(300.0, 2.0, 0.1461683, 50.0, Δ, ρ, 2.0)
 ```
 """
 function sensible_heat(Rn, VPD, γˢ, Rbₕ, Δ, ρ, aₛₕ, Cₚ)
+    # At zero water conductance the vapour resistance is infinite. The
+    # limiting latent flux is zero, so all net radiation leaves as heat.
+    isinf(γˢ) && return Rn
     (γˢ * Rn - ρ * Cₚ * VPD * (aₛₕ / Rbₕ)) / (Δ + γˢ)
 end
 
@@ -358,7 +357,6 @@ end
 
 
 _leaf_esat(context, T) = PlantMeteo.e_sat(T)
-_leaf_gbw(context, Gbₕ, constants) = gbh_to_gbw(Gbₕ)
 
 function _invalid_water_conductance(context, status)
     throw(DomainError(status.Gₗw,

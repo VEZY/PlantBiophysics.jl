@@ -704,3 +704,31 @@ end
         )
     end
 end
+
+@testset "Hourly Beer photon flux and daily incident PAR energy" begin
+    hourly = Weather([
+        Atmosphere(
+            date=DateTime(2025, 6, 1, h), duration=Hour(1),
+            T=20.0, Wind=1.0, Rh=0.65,
+            Ri_PAR_f=6 <= h < 18 ? 200.0 : 0.0,
+            Ri_NIR_f=6 <= h < 18 ? 250.0 : 0.0,
+        ) for h in 0:23
+    ])
+    daily_energy = first(to_daily(hourly)).Ri_PAR_f
+    @test daily_energy ≈ 8.64
+    k, lai = 0.5, 2.0
+    expected_mol = daily_energy * (1 - exp(-k * lai)) * constants.J_to_umol
+    for model in (Beer(k), BeerShortwave(k))
+        scene = canopy_light_scene(model, hourly; lai)
+        request = OutputRequest(
+            One(scale=:Plant), :aPPFD;
+            name=:absorbed_photons, application=:canopy_light,
+            policy=Integrate(PlantMeteo.DurationSumReducer()),
+            clock=ClockSpec(24.0, 24.0),
+        )
+        sim = run!(scene; steps=24, outputs=request)
+        row = only(collect_outputs(sim, :absorbed_photons; sink=nothing))
+        @test row.value / 1e6 ≈ expected_mol
+        @test final_state(sim, :plant).aPPFD == 0.0
+    end
+end

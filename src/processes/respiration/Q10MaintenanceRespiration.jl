@@ -47,7 +47,7 @@ organs is a separate, explicit carbon-budget operation.
 Henson, I. E. (2004). Estimating maintenance respiration of oil palm.
 Oil Palm Bulletin 48:1–10. The organ/temperature bookkeeping follows this
 framework; no oil-palm tissue coefficient is supplied by this model.
-https://opb.mpob.gov.my/estimating-maintenance-respiration-of-oil-palm/
+https://palmoilis.mpob.gov.my/publications/OPB/opb48-henson.pdf
 """
 struct Q10MaintenanceRespiration{T} <: AbstractMaintenance_RespirationModel
     Q10::T
@@ -64,7 +64,7 @@ function Q10MaintenanceRespiration(; Q10, Mr, T_ref, P_alive,
     values = (q, coefficient, reference, alive, molar_mass)
     all(isfinite, values) || throw(ArgumentError("Respiration parameters must be finite"))
     q > zero(q) && coefficient >= zero(coefficient) &&
-        reference > oftype(reference, -273.15) &&
+        T_ref > oftype(float(T_ref), -273.15) &&
         zero(alive) <= alive <= one(alive) && molar_mass > zero(molar_mass) ||
         throw(ArgumentError("Require Q10>0, Mr≥0, T_ref>absolute zero, 0≤P_alive≤1, and positive molar mass"))
     return Q10MaintenanceRespiration(values...)
@@ -121,14 +121,14 @@ function PlantSimEngine.run!(m::Q10MaintenanceRespiration, status, environment,
     mass, temperature = status.structural_mass_gDM, status.organ_temperature_C
     isfinite(mass) && mass >= zero(mass) ||
         throw(ArgumentError("structural_mass_gDM must be finite and nonnegative"))
-    isfinite(temperature) && temperature > constants.K₀ ||
+    isfinite(temperature) && temperature > oftype(float(temperature), constants.K₀) ||
         throw(ArgumentError("organ_temperature_C must be finite and above absolute zero"))
     daily_rate = mass * m.P_alive * m.Mr *
         m.Q10^((temperature-m.T_ref) / oftype(m.T_ref, 10))
     isfinite(daily_rate) || throw(DomainError(daily_rate,
         "Q10 respiration overflow: check the organ temperature and parameter validity range"))
-    co2_rate = daily_rate / m.grams_CH2O_per_mol_CO2 *
-        (oftype(daily_rate, 1_000_000) / oftype(daily_rate, 86400))
+    # Reduce the unit ratio before converting it. Both integers overflow Float16.
+    co2_rate = daily_rate / m.grams_CH2O_per_mol_CO2 * oftype(daily_rate, 1_000_000 // 86_400)
     isfinite(co2_rate) || throw(DomainError(co2_rate,
         "Respiratory CO2 conversion overflow: check the rate and molar conversion"))
     status.Rm_gCH2O_per_day_at_T = daily_rate

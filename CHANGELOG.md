@@ -32,6 +32,10 @@
   separate from unchanged-coefficient coupled transfer. The rectangular response
   and Johnson–Berry are close on this dataset; no universal winner is claimed.
 
+- Support PlantSimEngine 0.16 alongside 0.15 in simulations and benchmarks.
+  The documentation also builds with PlantGeom 0.21.
+
+## 0.18.1
 
 ### Fixed
 
