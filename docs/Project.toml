@@ -19,8 +19,8 @@ PlantBiophysics = {path = ".."}
 Bonito = "~5.2"
 CairoMakie = "0.15"
 Documenter = "1.17"
-PlantGeom = "0.20"
-PlantSimEngine = "0.15"
+PlantGeom = "0.20, 0.21"
+PlantSimEngine = "0.15, 0.16"
 julia = "1.11"
 
 [extras]

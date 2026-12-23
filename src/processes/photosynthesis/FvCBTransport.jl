@@ -85,7 +85,7 @@ function _check_transport_parameters(base, gm)
         base.Hdᵥ, base.Δₛᵥ, base.α, base.θ)) ||
         throw(ArgumentError("Biochemical parameters must be finite"))
     base.Tᵣ > -273.15 && base.VcMaxRef >= 0 && base.JMaxRef > 0 &&
-        base.RdRef >= 0 && base.TPURef >= 0 && base.α > 0 &&
+        base.RdRef >= 0 && base.TPURef >= 0 && base.O₂ >= 0 && base.α > 0 &&
         0 <= base.θ <= 1 || throw(ArgumentError("Invalid biochemical capacity or light response"))
     return nothing
 end
@@ -195,8 +195,11 @@ function _transport_assimilation(m::AbstractTransportPhotosynthesis, light, Cc, 
     isfinite(light) && light >= 0 && isfinite(Cc) && Cc >= 0 ||
         throw(ArgumentError("Nonnegative finite irradiance and chloroplast CO₂ required"))
     J = _transport_electrons(m, light, Cc, b)
-    return min(b.VcMax * (Cc - b.Γ) / (Cc + b.Km),
-        (J / 4) * (Cc - b.Γ) / (Cc + 2b.Γ), 3m.base.TPURef) - b.Rd
+    # Limit carboxylation before accounting for oxygenation. The common
+    # factor Cc - Γ* changes sign below Γ* (Johnson & Berry 2021, Eq. 36
+    # applies only above Γ*). Cancel Cc analytically to include Cc = 0.
+    carboxylation_per_co2 = min(b.VcMax / (Cc + b.Km), (J / 4) / (Cc + 2b.Γ))
+    return min(carboxylation_per_co2 * (Cc - b.Γ), 3m.base.TPURef) - b.Rd
 end
 
 # Lamour et al. (2022), equation note, Eq. 13. The ternary transport term uses
@@ -230,7 +233,11 @@ _transport_root_tolerance(A, expected, Rd) =
     64eps(one(A)) * max(one(A), abs(A), abs(expected), abs(Rd))
 
 function _bisect_transport(trial, lo, hi)
-    left, right = trial(lo), trial(hi)
+    return _bisect_transport_states(trial, trial(lo), trial(hi))
+end
+
+function _bisect_transport_states(trial, left, right)
+    lo, hi = left.A, right.A
     abs(left.residual) <= _transport_root_tolerance(left.A, left.expected, zero(left.A)) && return left
     abs(right.residual) <= _transport_root_tolerance(right.A, right.expected, zero(right.A)) && return right
     signbit(left.residual) != signbit(right.residual) ||
@@ -255,38 +262,69 @@ function _bisect_transport(trial, lo, hi)
     return best
 end
 
+function _admissible_transport(state, Rd)
+    return state.Ci >= 0 && state.Cc >= 0 && state.gs >= 0 &&
+        all(isfinite, values(state)) &&
+        abs(state.residual) <= 4 * _transport_root_tolerance(state.A, state.expected, Rd)
+end
+
+# Visit disjoint intervals in increasing order of assimilation. Each
+# admissible root supersedes the last one, including an exact endpoint.
+function _advance_transport(trial, left, A, best, Rd)
+    right = trial(A)
+    if abs(right.residual) <= _transport_root_tolerance(right.A, right.expected, Rd)
+        candidate = right
+    elseif signbit(left.residual) != signbit(right.residual)
+        candidate = _bisect_transport_states(trial, left, right)
+    else
+        return right, best
+    end
+    return right, _admissible_transport(candidate, Rd) ? candidate : best
+end
+
 function _solve_transport(m, Cs, light, coupling, gcw, gcc, water_ratio, k, b)
-    T = promote_type(typeof(Cs), typeof(light), typeof(coupling.g0), typeof(b.Rd), eltype(m))
+    T = promote_type(typeof(Cs), typeof(light), typeof(coupling.g0), typeof(coupling.slope),
+        typeof(coupling.gs_min), typeof(gcc), typeof(water_ratio), typeof(k), typeof(b.Rd), eltype(m))
     # Low CO₂ can give net release below -Rd through photorespiration. The old
     # [-Rd, capacity] bracket excluded that valid part of the domain.
     upper = convert(T, min(b.VcMax, 3m.base.TPURef) - b.Rd)
     lower = convert(T, _transport_assimilation(m, light, zero(T), b))
-    trial(A) = _transport_trial(m, A, Cs, light, coupling, gcw, gcc, water_ratio, k, b)
-    points = T[lower, upper, clamp(zero(T), lower, upper)]
-    if coupling.g0 < 0 || coupling.slope < 0
-        # Negative fitted intercepts may introduce multiple branches. Retain
-        # the highest physical stationary assimilation, like analytical FvCB.
-        append!(points, range(lower, upper; length=65))
-    end
-    !iszero(coupling.slope) && push!(points,
-        clamp(convert(T, (coupling.gs_min-coupling.g0)/coupling.slope), lower, upper))
-    sort!(unique!(points))
-    candidates = Any[]
-    previous = trial(first(points))
-    abs(previous.residual) <= _transport_root_tolerance(previous.A, previous.expected, b.Rd) && push!(candidates, previous)
-    for point in Iterators.drop(points, 1)
-        current = trial(point)
-        if abs(current.residual) <= _transport_root_tolerance(current.A, current.expected, b.Rd)
-            push!(candidates, current)
-        elseif signbit(previous.residual) != signbit(current.residual)
-            push!(candidates, _bisect_transport(trial, previous.A, current.A))
+    g0, slope = convert(T, coupling.g0), convert(T, coupling.slope)
+    kink = iszero(slope) ? zero(T) : (convert(T, coupling.gs_min) - g0) / slope
+    if iszero(gcc) && iszero(coupling.gs_min) && !iszero(slope)
+        # With no cuticle or floor, the closed side of the stomatal law
+        # has no diffusion path. Search the open side only. Move a few
+        # ulps inside it to avoid rounding g0 + slope*A back to zero.
+        if lower <= kink <= upper
+            margin = max(4 * eps(kink), floatmin(T) / abs(slope))
+            if slope > 0
+                lower = kink + margin
+            else
+                upper = kink - margin
+            end
+            lower <= upper || throw(DomainError((Cs, coupling), "No open CO₂ transport pathway"))
         end
-        previous = current
     end
-    filter!(s -> s.Ci >= 0 && s.Cc >= 0 && s.gs >= 0 &&
-        abs(s.residual) <= 4 * _transport_root_tolerance(s.A, s.expected, b.Rd), candidates)
-    isempty(candidates) && throw(DomainError((Cs, coupling), "No admissible coupled photosynthesis state"))
-    return candidates[argmax([s.A for s in candidates])]
+    trial(A) = _transport_trial(m, A, Cs, light, coupling, gcw, gcc, water_ratio, k, b)
+    # Split at zero and the conductance floor. Negative intercepts or
+    # slopes can produce several roots, so retain the 64-interval scan
+    # on those branches. No list of points or candidate roots is needed.
+    first_split, second_split = minmax(zero(T), kink)
+    intervals = g0 < 0 || slope < 0 ? 64 : 1
+    left = best = trial(lower)
+    for i in 1:intervals
+        right = i == intervals ? upper : lower + (upper - lower) * i / intervals
+        if left.A < first_split < right
+            left, best = _advance_transport(trial, left, first_split, best, b.Rd)
+        end
+        if left.A < second_split < right
+            left, best = _advance_transport(trial, left, second_split, best, b.Rd)
+        end
+        left, best = _advance_transport(trial, left, right, best, b.Rd)
+    end
+    _admissible_transport(best, b.Rd) ||
+        throw(DomainError((Cs, coupling), "No admissible coupled photosynthesis state"))
+    return best
 end
 
 function PlantSimEngine.run!(m::AbstractTransportPhotosynthesis, status, environment,

@@ -9,7 +9,6 @@ end)
 # precision and error handling live here. PlantMeteo.e_sat uses Float64.
 PB._leaf_esat(::PSE.KernelContext, T::Float32) =
     0.61375f0 * exp((17.502f0 * T) / (T + 240.97f0))
-PB._leaf_gbw(::PSE.KernelContext, Gbₕ, constants) = PB.gbh_to_gbw(Gbₕ, constants.Gbₕ_to_Gbₕ₂ₒ)
 PB._leaf_assimilation(::PSE.KernelContext, values::Vararg{Float32,10}) =
     PB._try_fvcb_assimilation(values)
 PB._check_balance(::PSE.KernelContext, iter, maxiter) = nothing
@@ -49,10 +48,9 @@ function _leaf_model(m::PB.Monteith{<:LeafFloat,<:Integer})
 end
 
 function _leaf_constants(c)
-    # Scalar Monteith uses the default conversion in gbh_to_gbw(Gbₕ).
     return (R=_leaf_float(c.R), K₀=_leaf_float(c.K₀), σ=_leaf_float(c.σ),
         Dₕ₀=_leaf_float(c.Dₕ₀), Cₚ=_leaf_float(c.Cₚ),
-        Gbₕ_to_Gbₕ₂ₒ=Float32(PM.Constants().Gbₕ_to_Gbₕ₂ₒ),
+        Gbₕ_to_Gbₕ₂ₒ=_leaf_float(c.Gbₕ_to_Gbₕ₂ₒ),
         Gbc_to_Gbₕ=_leaf_float(c.Gbc_to_Gbₕ), Gsc_to_Gsw=_leaf_float(c.Gsc_to_Gsw))
 end
 

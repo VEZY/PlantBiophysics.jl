@@ -5,7 +5,9 @@ Beer-Lambert law for light interception.
 
 Required inputs: `LAI` in m[leaf]² m[ground]⁻².
 Required meteorology data: `Ri_PAR_f`, the incident flux of atmospheric radiation in the
-PAR, in W m[ground]⁻² (== J m[ground]⁻² s⁻¹).
+PAR, in W m[ground]⁻² (== J m[ground]⁻² s⁻¹). Supply the original
+irradiance series. The default `PlantMeteo.to_daily` integrates this field
+to MJ m[ground]⁻² over the day and keeps its name.
 
 Output: `aPPFD`, the canopy-absorbed Photosynthetic Photon Flux Density in
 μmol[PAR] m[ground]⁻² s⁻¹. Use [`GroundToMeanLeafPPFD`](@ref) before coupling

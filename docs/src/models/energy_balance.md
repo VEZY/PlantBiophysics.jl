@@ -61,6 +61,7 @@ is small enough, or the maximum number of iterations is reached.
 | `Tₗ` | Leaf temperature | °C |
 | `A` | Net CO₂ assimilation | µmol CO₂ m⁻² s⁻¹ |
 | `Gₛ` | Stomatal conductance to CO₂ | mol CO₂ m⁻² s⁻¹ |
+| `Gₗw` | Leaf-surface conductance to water vapour | mol H₂O m⁻² s⁻¹ |
 
 The energy balance is `Rn = H + λE`. Positive `H` means that the leaf loses
 sensible heat to the air; a negative value means it gains heat from the air.
@@ -157,6 +158,8 @@ Monteith consumes `Gₗw` produced by the coupled gas-exchange calculation.
 It does not discover this variable at runtime or infer it from `Gₛ` when it
 is absent. For energy-only experiments using `ConstantA`, prescribe `Gₗw`
 explicitly; `ConstantA` remains usable alone without a conductance input.
+At `Gₗw=0`, the leaf exchanges no water. Its latent heat flux vanishes
+and its sensible heat flux equals the net radiation.
 
 In the iterative PlantSimEngine composition, Monteith calls photosynthesis,
 which calls stomatal conductance. These trial calls are unpublished. Each

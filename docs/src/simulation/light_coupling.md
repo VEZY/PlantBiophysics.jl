@@ -299,39 +299,70 @@ Use `Diagnostics.explain_bindings(coupled_3d)` and
 `Diagnostics.explain_schedule(coupled_3d)` to inspect the connections and
 execution order.
 
-## Record radiation totals
+## Compare hourly fluxes with a daily energy input
 
-This example uses the standalone canopy `scene` from the
-[Light interception example](../models/light.md), independently of
-`coupled_scene` above. It repeats the same conditions for 24 hourly steps
-to illustrate conversion from rates to totals.
+`Beer` and `BeerShortwave` read incident irradiance in W m⁻² of ground.
+`PlantMeteo.to_daily` in its historical default mode stores integrated
+energy in MJ m⁻² under the **same** column name, `Ri_PAR_f`. Feeding that
+number directly to either model changes the physical meaning of the input.
 
-`outputs=:all` records these raw rates at each step. Request an integrated
-quantity only at the boundary that needs it, for example:
+Here we compare two ways to calculate the absorbed PAR over one complete day.
+The example canopy has constant leaf area and extinction coefficients. It
+receives 200 W m⁻² of PAR for twelve hours and zero for the other twelve.
 
-```julia
+```@example daily_light
+using Dates, PlantMeteo, PlantBiophysics, PlantSimEngine
+
+hourly = Weather([
+    Atmosphere(
+        date=DateTime(2025, 6, 1, h), duration=Hour(1),
+        T=20.0, Wind=1.0, Rh=0.65,
+        Ri_PAR_f=6 <= h < 18 ? 200.0 : 0.0,
+        Ri_NIR_f=6 <= h < 18 ? 250.0 : 0.0,
+    ) for h in 0:23
+])
+k, lai = 0.5, 2.0
+scene = CompositeModel(
+    Object(:plant; scale=:Plant, status=Status(LAI=lai));
+    applications=(ModelSpec(BeerShortwave(k); name=:canopy_light, on=One(scale=:Plant)),),
+    environment=hourly,
+)
 requests = [
     OutputRequest(
-        Many(scale=:Plant),
-        :aPPFD;
-        name=:absorbed_photons,
-        application=:canopy_light,
+        One(scale=:Plant), :aPPFD;
+        name=:absorbed_photons, application=:canopy_light,
         policy=Integrate(PlantMeteo.DurationSumReducer()),
-        clock=Hour(24),
+        clock=ClockSpec(24.0, 24.0),
     ),
     OutputRequest(
-        Many(scale=:Plant),
-        :Ra_SW_f;
-        name=:absorbed_shortwave_energy,
-        application=:canopy_light,
+        One(scale=:Plant), :Ra_SW_f;
+        name=:absorbed_shortwave_energy, application=:canopy_light,
         policy=Integrate(PlantMeteo.RadiationEnergy()),
-        clock=Hour(24),
+        clock=ClockSpec(24.0, 24.0),
     ),
 ]
 simulation = run!(scene; steps=24, outputs=requests)
+photons = only(collect_outputs(simulation, :absorbed_photons; sink=nothing))
+shortwave = only(collect_outputs(simulation, :absorbed_shortwave_energy; sink=nothing))
+(; absorbed_mol_m2=photons.value / 1e6, absorbed_MJ_m2=shortwave.value)
 ```
 
-`DurationSumReducer` converts a photon rate to the corresponding duration sum;
-`RadiationEnergy` converts irradiance to `MJ m[ground]⁻²` over the requested
-window. Neither changes the current rate stored on the Plant status.
+The first request integrates µmol photons m⁻² s⁻¹ to µmol photons m⁻².
+The second integrates W m⁻² to MJ m⁻². Both requests cover the first 24
+hourly steps. The current flux in the model remains zero after sunset.
 
+For a second calculation, use the daily incident PAR energy, **8.64 MJ m⁻²**.
+The conversion factor in µmol J⁻¹ has the same numerical value in mol MJ⁻¹.
+
+```@example daily_light
+incident_MJ_m2 = first(to_daily(hourly)).Ri_PAR_f
+absorbed_mol_m2 = incident_MJ_m2 * (1 - exp(-k * lai)) * PlantMeteo.Constants().J_to_umol
+@assert incident_MJ_m2 ≈ 8.64
+@assert absorbed_mol_m2 ≈ photons.value / 1e6
+absorbed_mol_m2
+```
+
+This equality relies on a constant absorbed fraction throughout the day.
+If leaf area or extinction changes, integrate the hourly absorbed fluxes.
+For photosynthesis, retain the hourly light series because assimilation
+responds nonlinearly to light.

@@ -76,7 +76,7 @@ using PlantBiophysics.PlantSimEngine
 
     @testset "Invalid or uninformative curves" begin
         data = synthetic(FvcbMarquez())
-        @test_throws ArgumentError fit(FvcbMarquez, select(data, Not(:Cᵢ)))
+        @test_throws ArgumentError fit(FvcbMarquez, DataFrames.select(data, Not(:Cᵢ)))
         @test_throws ArgumentError fit(FvcbMarquez, data[1:2, :])
         @test_throws ArgumentError fit(FvcbMarquez, data; RdRef_bound=(1.0, 0.0))
         @test_throws ArgumentError fit(FvcbMarquez, data; JMaxRef_bound=(0.0,))

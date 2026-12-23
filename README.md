@@ -60,7 +60,7 @@ runtime status carriers: use `type_promotion` for a general mapping or
 
 ## Development
 
-PlantBiophysics 0.18 uses the registered PlantSimEngine 0.15 release series.
+PlantBiophysics supports PlantSimEngine 0.15 and 0.16.
 From a checkout of this repository, install the dependencies and run the tests:
 
 ```julia-repl
@@ -87,7 +87,7 @@ pkg> instantiate
 Then build it with `julia --project=docs docs/make.jl`.
 
 Performance benchmarks use [AirspeedVelocity.jl](https://github.com/MilesCranmer/AirspeedVelocity.jl)
-with PlantSimEngine 0.15. See [benchmark/README.md](benchmark/README.md) for
+with either supported version of PlantSimEngine. See [benchmark/README.md](benchmark/README.md) for
 local comparisons and automatic PR benchmark comments.
 
 ## Questions
