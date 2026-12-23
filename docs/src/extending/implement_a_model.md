@@ -58,7 +58,11 @@ reads relative humidity from the weather and writes stomatal conductance:
 
 ```@example new_model
 PlantSimEngine.inputs_(::BandB) = (A=Required(Real), Cₛ=Required(Real))
-PlantSimEngine.outputs_(model::BandB) = (Gₛ=zero(model.g0),)
+PlantSimEngine.outputs_(model::BandB) = (Gₛ=zero(model.g0), Gₗw=zero(model.g0))
+PlantSimEngine.variable_contracts_(::BandB) = (
+    Gₛ=PlantBiophysics.STOMATAL_CO2_CONDUCTANCE_CONTRACT,
+    Gₗw=PlantBiophysics.LEAF_WATER_CONDUCTANCE_CONTRACT,
+)
 PlantSimEngine.environment_inputs_(::BandB) = (Rh=0.0,)
 PlantSimEngine.environment_outputs_(::BandB) = NamedTuple()
 
@@ -89,7 +93,8 @@ end
 ```
 
 The shared stomatal `run!` method already applies this multiplier and the
-minimum conductance, so `BandB` needs no new `run!` method. Prefixing the
+minimum conductance and writes the water conductance `Gₗw` using
+`constants.Gsc_to_Gsw`, so `BandB` needs no new `run!` method. Prefixing the
 function with `PlantBiophysics.` extends the package's function rather than
 creating an unrelated function with the same name.
 
@@ -113,7 +118,7 @@ Start with a direct calculation so that you can compare it with the equation:
 
 ```@example new_model
 meteo = Atmosphere(T=20.0, Wind=1.0, P=101.3, Rh=0.65, duration=Hour(1))
-status = Status(A=20.0, Cₛ=400.0, Gₛ=0.0)
+status = Status(A=20.0, Cₛ=400.0, Gₛ=0.0, Gₗw=0.0)
 run!(stomata, status, meteo, PlantMeteo.Constants(), nothing)
 expected = max(stomata.gs_min, stomata.g0 + stomata.g1 * meteo.Rh / status.Cₛ * status.A)
 @assert isapprox(status.Gₛ, expected)

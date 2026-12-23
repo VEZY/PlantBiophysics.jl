@@ -64,6 +64,13 @@ leaf_status(scene) = only(model_objects(scene)).status
         include("test-energy_balance.jl")
     end
 
+    include("test-fvcb-mechanisms.jl")
+    include("test-water-conductance-interface.jl")
+    include("test-q10-maintenance-respiration.jl")
+    include("test-steady-hydraulics.jl")
+    include("test-transport-review.jl")
+    include("test-hydraulic-review.jl")
+
     @testset "Multi-rate" begin
         include("test-multirate.jl")
     end
@@ -78,6 +85,8 @@ leaf_status(scene) = only(model_objects(scene)).status
 
     @testset "Fitting" begin
         include("test-fitting.jl")
+        include("test-fit-transport.jl")
+        include("test-fit-review.jl")
     end
 
     @testset "Uncertainty propagation" begin

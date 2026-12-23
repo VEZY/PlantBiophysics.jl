@@ -129,19 +129,18 @@ opposite (`E_to_λE`).
 
     λ = latent_heat_vaporization(T, constants.λ₀)
 
-It is also directly available from the [`Atmosphere`](https://palmstudio.github.io/PlantMeteo.jl/stable/#PlantMeteo.Atmosphere) structure, and by extention in [`Weather`](https://palmstudio.github.io/PlantMeteo.jl/stable/#PlantMeteo.Weather).
+It is also available from the [`Atmosphere`](https://palmstudio.github.io/PlantMeteo.jl/stable/#PlantMeteo.Atmosphere) structure.
+Dividing `λE` by `λ` gives a mass flux in kg m⁻² s⁻¹. Divide this by
+`Mₕ₂ₒ` to obtain mol m⁻² s⁻¹. For liquid water at 1,000 kg m⁻³, the
+mass flux is numerically equal to the depth rate in mm s⁻¹.
 
-To convert E from mol[H₂O] m-2 s-1 to mm s-1 you can simply do:
-
-    E_mms = E_mol / constants.Mₕ₂ₒ
-
-mm[H₂O] s-1 is equivalent to kg[H₂O] m-2 s-1, wich is equivalent to l[H₂O] m-2 s-1.
+    E_mms = E_mol * constants.Mₕ₂ₒ
 
 """
 function λE_to_E(λE, λ, Mₕ₂ₒ=PlantMeteo.Constants().Mₕ₂ₒ)
-    λE / λ * Mₕ₂ₒ
+    λE / (λ * Mₕ₂ₒ)
 end
 
 function E_to_λE(E, λ, Mₕ₂ₒ=PlantMeteo.Constants().Mₕ₂ₒ)
-    E / Mₕ₂ₒ * λ
+    E * (λ * Mₕ₂ₒ)
 end

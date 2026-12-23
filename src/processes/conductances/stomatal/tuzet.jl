@@ -3,19 +3,19 @@ Tuzet et al. (2003) stomatal conductance model for CO₂.
 
 # Arguments
 
-- `g0`: intercept (μmol m⁻² s⁻¹).
-- `g1`: slope.
-- `Ψᵥ`: leaf water potential at which stomatal conductance is halved (MPa).
-- `sf`: sensitivity factor for stomatal closure.
-- `Γ`: CO₂ compensation point (mol mol⁻¹).
-- `gs_min`: residual conductance (μmol m⁻² s⁻¹).
+- `g0`: intercept (mol CO₂ m⁻² s⁻¹).
+- `g1`: slope (dimensionless).
+- `Ψᵥ`: reference potential of the stomatal response (MPa).
+- `sf`: sensitivity factor for stomatal closure (MPa⁻¹).
+- `Γ`: CO₂ compensation point (μmol mol⁻¹).
+- `gs_min`: residual conductance (mol CO₂ m⁻² s⁻¹).
 
 # Variables 
 
 - `Ψₗ`: leaf water potential (MPa).
 - `Cₛ`: CO₂ concentration at the leaf surface (μmol mol⁻¹).
 - `A`: CO₂ assimilation rate (μmol m⁻² s⁻¹).
-- `Gₛ`: stomatal conductance (μmol m⁻² s⁻¹).
+- `Gₛ`: stomatal conductance (mol CO₂ m⁻² s⁻¹).
 
 # Note
 
@@ -52,16 +52,22 @@ struct Tuzet{T} <: AbstractStomatal_ConductanceModel
     gs_min::T
 end
 
-Tuzet(g0, g1, Ψᵥ, sf, Γ, gs_min=oftype(g0, 0.001)) = Tuzet(promote(g0, g1, Ψᵥ, sf, Γ, gs_min))
-Tuzet(; g0, g1, Ψᵥ, sf, Γ, gs_min=0.001) = Tuzet(g0, g1, Ψᵥ, sf, Γ, gs_min)
+Tuzet(g0, g1, Ψᵥ, sf, Γ, gs_min=oftype(float(g0), 0.001)) = Tuzet(promote(g0, g1, Ψᵥ, sf, Γ, gs_min)...)
+Tuzet(; g0, g1, Ψᵥ, sf, Γ, gs_min=oftype(float(g0), 0.001)) = Tuzet(g0, g1, Ψᵥ, sf, Γ, gs_min)
 
 function PlantSimEngine.inputs_(::Tuzet)
     (Ψₗ=PlantSimEngine.Required(Real), Cₛ=PlantSimEngine.Required(Real), A=PlantSimEngine.Required(Real),)
 end
 
 function PlantSimEngine.outputs_(::Tuzet)
-    (Gₛ=(-Inf),)
+    (Gₛ=-Inf, Gₗw=-Inf)
 end
+
+PlantSimEngine.variable_contracts_(::Tuzet) = (
+    Ψₗ=WATER_POTENTIAL_CONTRACT,
+    Gₛ=STOMATAL_CO2_CONDUCTANCE_CONTRACT,
+    Gₗw=LEAF_WATER_CONDUCTANCE_CONTRACT,
+)
 
 Base.eltype(::Tuzet{T}) where T = T
 
@@ -83,9 +89,10 @@ Stomatal closure for CO₂ according to Tuzet et al. (2003).
 The stomatal conductance is calculated as:
 
     FPSIF = (1 + exp(sf * psiv)) / (1 + exp(sf * (psiv - Ψₗ)))
-    GSDIVA = g0 + (g1 / (Cₛ - Γ)) * FPSIF
+    slope = (g1 / (Cₛ - Γ)) * FPSIF
+    Gₛ = max(gs_min, g0 + slope * A)
 
-where `Γ` is the CO₂ compensation point.
+where `Γ` is the CO₂ compensation point. This function returns `slope`.
 """
 function gs_closure(m::Tuzet, status, environment, constants=nothing, context=nothing)
     fpsif = (1 + exp(m.sf * m.Ψᵥ)) / (1 + exp(m.sf * (m.Ψᵥ - status.Ψₗ)))
