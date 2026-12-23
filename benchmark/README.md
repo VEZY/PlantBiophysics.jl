@@ -2,7 +2,7 @@
 
 This suite adapts the coupled `Monteith`–`Fvcb`–`Medlyn` workload from
 [the PlantBiophysics paper's performance script](https://github.com/VEZY/PlantBiophysics-paper/blob/main/notebooks/performance/Fig5_PlantBiophysics_performance_noPluto.jl)
-to PlantSimEngine 0.15's `CompositeModel`, `Object`, and `ModelSpec` API.
+to the `CompositeModel`, `Object`, and `ModelSpec` API of PlantSimEngine 0.15 and 0.16.
 It uses deterministic synthetic daylight conditions and explicit physiological
 parameters. It measures PlantBiophysics performance; it does not reproduce the
 paper's comparisons against R or LeafGasExchange.
@@ -35,23 +35,27 @@ benchpkg --path=. --rev=BASELINE,dirty --script=benchmark/benchmarks.jl --add=Pl
 benchpkgtable --path=. --rev=BASELINE,dirty --input-dir=benchmark/results --mode=time,memory --ratio
 ```
 
-Replace `BASELINE` with a commit, tag, or branch using the PlantSimEngine 0.15
-API. The suite intentionally does not support the legacy `ModelList` API.
+Choose a `BASELINE` that supports the same engine version as the working tree.
+The example pins PlantSimEngine 0.15 for comparisons with PlantBiophysics 0.18.1.
+Use `PlantSimEngine@0.16` when both revisions support it.
 `--script` freezes this checkout's suite for both revisions. It bypasses
 automatic discovery of `benchmark/Project.toml`, so `--add` explicitly supplies
 the weather and engine dependencies. After committing the suite, replace
 `--script` and `--add` with `--bench-on=SUITE_COMMIT` to freeze both the suite
 and its benchmark dependency specification at that commit. AirspeedVelocity
-copies `Project.toml` and resolves dependencies for each revision; it does not
-copy a manifest.
+copies `Project.toml` and resolves dependencies for each revision. Check the
+resolved versions before attributing a timing change to PlantBiophysics.
 Use the same Julia version and thread count for comparisons. Do not tune
 `evals`: mutating simulations require the suite's `evals=1`.
 
-The **Benchmarks** workflow runs automatically when a pull request is opened,
-updated, or reopened, using `pull_request_target` as in PlantSimEngine. It
-compares the PR's base and head commits, freezes the suite at the head commit,
-and creates or updates a bot comment with time and memory comparisons.
-Only the PR comparison job has permission to write PR comments.
+The **Benchmarks** workflow compares the base and head commits of each pull
+request on Julia 1.10 with one thread. It uses the head revision's suite and
+benchmark project for both runs. Check the resolved PlantSimEngine and
+PlantMeteo versions in the job log when a dependency bound changes.
+
+Open the workflow summary for time and memory comparisons. A base/head
+ratio above one means the head used less time or memory. The JSON results
+and Markdown report are available as a workflow artifact for seven days.
 
 ## What is measured
 

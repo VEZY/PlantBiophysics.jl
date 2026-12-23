@@ -12,5 +12,5 @@ PlantBiophysics = {path = ".."}
 BenchmarkTools = "1"
 Dates = "1.10"
 PlantMeteo = "0.9"
-PlantSimEngine = "0.15"
+PlantSimEngine = "0.15, 0.16"
 julia = "1.10"
