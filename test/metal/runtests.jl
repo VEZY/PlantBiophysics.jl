@@ -2,7 +2,7 @@ module LeafMetalTests
 
 using Test
 import KernelAbstractions, Metal
-include("scene.jl")
+include("../gpu/scene.jl")
 const PSE = PlantSimEngine
 const EA = PSE.EnvironmentAPI
 
@@ -84,7 +84,7 @@ end
 
 @testset "Monteith energy balance on Metal" begin
     @test Metal.functional()
-    @test !isnothing(Base.get_extension(PlantBiophysics, :PlantBiophysicsMetalExt))
+    @test !isnothing(Base.get_extension(PlantBiophysics, :PlantBiophysicsKernelAbstractionsExt))
     medlyn = Medlyn(0.03, 12.)
     constant = ConstantGs(0., 0.15)
     tuzet = Tuzet(0.03, 12., -1.5, 2., 30.)

@@ -1,3 +1,4 @@
+# Shared scene for backend checks and timing. Load the driver in the caller.
 using PlantBiophysics, PlantSimEngine, PlantMeteo, Dates
 
 function leaf_tree(id, leaf_ids, law; overrides=(), photo=Fvcb(α=0.24))

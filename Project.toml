@@ -18,21 +18,19 @@ YAML = "ddb6d928-2868-570f-bddf-ab3f9cf99eb6"
 
 [weakdeps]
 KernelAbstractions = "63c18a36-062a-441e-b654-da1e3ab1ce7c"
-Metal = "dde4c033-4e86-420c-a63e-0dd931031962"
 MonteCarloMeasurements = "0987c9cc-fe09-11e8-30f0-b96dd679fdca"
 
 [extensions]
-PlantBiophysicsMetalExt = ["KernelAbstractions", "Metal"]
+PlantBiophysicsKernelAbstractionsExt = "KernelAbstractions"
 PlantBiophysicsMonteCarloMeasurementsExt = "MonteCarloMeasurements"
 
 [compat]
 CSV = "0.8, 0.10, 1.0"
 DataFrames = "1"
 Dates = "1.10"
-KernelAbstractions = "0.9"
+KernelAbstractions = "0.9.38, 0.10"
 LinearAlgebra = "1.10"
 LsqFit = "0.12, 0.13, 0.15, 0.16"
-Metal = "1.11"
 MonteCarloMeasurements = "1"
 OrderedCollections = "1.3, 2.0"
 PlantMeteo = "0.9.0"

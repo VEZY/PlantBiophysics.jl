@@ -2,7 +2,7 @@ module InspectLeafKernel
 
 using PlantBiophysics, PlantSimEngine, PlantMeteo, Dates
 import Metal, KernelAbstractions
-const EXT = Base.get_extension(PlantBiophysics, :PlantBiophysicsMetalExt)
+const EXT = Base.get_extension(PlantBiophysics, :PlantBiophysicsKernelAbstractionsExt)
 
 # Capture the Apple intermediate representation for one batch launch.
 # The return value also keeps the complete listing for manual inspection.
@@ -11,7 +11,7 @@ function inspect(law)
     row = EXT._leaf_input(Monteith(maxiter=100), Fvcb(α=0.24), law, env,
         900., 405., 0.8, 0.03, -1.0)
     constants = EXT._leaf_constants(PlantMeteo.Constants())
-    buffers = EXT._buffers([row.model], row.environment)
+    buffers = EXT._buffers(Metal.MetalBackend(), [row.model], row.environment)
     buffers.rows[1] = NamedTuple{keys(EXT.EMPTY_INPUT)}(row.status)
     buffers.samples[1] = row.environment
     names = Val(EXT.LEAF_OUTPUTS)

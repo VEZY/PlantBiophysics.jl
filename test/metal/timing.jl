@@ -1,9 +1,9 @@
 module LeafMetalTiming
 
 import KernelAbstractions, Metal
-include("scene.jl")
+include("../gpu/scene.jl")
 
-const EXT = Base.get_extension(PlantBiophysics, :PlantBiophysicsMetalExt)
+const EXT = Base.get_extension(PlantBiophysics, :PlantBiophysicsKernelAbstractionsExt)
 
 function device_stage(n)
     # Use the same reusable buffers, dispatch and synchronization as the
@@ -15,7 +15,7 @@ function device_stage(n)
         EXT._leaf_input(Monteith(maxiter=100), Fvcb(α=0.24), Medlyn(0.03, 12.),
             env, light, 0.45light, 0.8, 0.03, -1.0)
     end
-    buffers = EXT._buffers(getproperty.(inputs, :model), first(inputs).environment)
+    buffers = EXT._buffers(Metal.MetalBackend(), getproperty.(inputs, :model), first(inputs).environment)
     for (i, row) in enumerate(inputs)
         buffers.rows[i] = NamedTuple{keys(EXT.EMPTY_INPUT)}(row.status)
         buffers.samples[i] = row.environment

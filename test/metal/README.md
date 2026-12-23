@@ -1,5 +1,7 @@
 # Run a leaf energy balance on an Apple GPU
 
+For the shared kernel and the other drivers, see the [GPU smoke test](../gpu/README.md).
+
 Use Julia 1.12 or later on Apple silicon. Start Julia with this directory as
 the active project. The project selects the local PlantBiophysics checkout
 and the experimental batch API from PlantSimEngine PR 257.
@@ -7,12 +9,13 @@ and the experimental batch API from PlantSimEngine PR 257.
 ```julia
 using Pkg
 Pkg.instantiate()
-import KernelAbstractions, Metal
-include("scene.jl")
+import Metal
+include("../gpu/scene.jl")
+PlantSimEngine.available_devices()
 
 law = Medlyn(0.03, 12.)
 cpu = run!(leaf_scene(law))
-gpu = run!(leaf_scene(law); executor=PlantSimEngine.GPU(), performance=true)
+gpu = run!(leaf_scene(law); executor=PlantSimEngine.GPU(strict=true), performance=true)
 (final_state(cpu, 3).A, final_state(gpu, 3).A)
 PlantSimEngine.Advanced.runtime_performance(gpu).counts[:scheduled_gpu_batches]
 ```

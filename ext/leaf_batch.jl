@@ -5,8 +5,6 @@ const LeafLaw = Union{PB.Medlyn{<:LeafFloat},PB.ConstantGs{<:LeafFloat},PB.Tuzet
 const EMPTY_INPUT = _leaf_values(0f0, 0f0, 0f0, 1f0, nothing)
 const EMPTY_STATUS = merge(EMPTY_LEAF, EMPTY_INPUT)
 
-PSE.batch_available(::PSE.ModelBatch{<:PB.Monteith}, ::PSE.GPU) = Metal.functional()
-
 # Read the current sample even when the previous step had common weather.
 @inline _weather_at(weather::NamedTuple, i) = weather
 @inline _weather_at(weather, i) = @inbounds weather[i]
@@ -21,11 +19,11 @@ PSE.batch_available(::PSE.ModelBatch{<:PB.Monteith}, ::PSE.GPU) = Metal.function
     end
 end
 
-function _buffers(trees, weather)
+function _buffers(backend, trees, weather)
     n = length(trees)
     # Keep logical host lengths separate from device allocation sizes.
     capacity = n + max(16, n ÷ 4)
-    device(T) = Metal.MtlVector{T,Metal.SharedStorage}(undef, capacity)
+    device(T) = PSE.gpu_vector(backend, T, capacity)
     host(T) = sizehint!(Vector{T}(undef, n), capacity)
     models = copyto!(device(eltype(trees)), 1, trees, 1, n)
     return (; trees=sizehint!(trees, capacity), models,
@@ -69,15 +67,15 @@ function _new_groups(batch, trials, indices)
     return [(indices=indices[rows], trees=T[trees[i] for i in rows]) for (T, rows) in groups]
 end
 
-function _workspace(batch, trials, weather)
+function _workspace(backend, batch, trials, weather)
     groups = _new_groups(batch, trials, collect(eachindex(batch)))
     isnothing(groups) && return nothing
-    return [(indices=g.indices, buffers=_buffers(g.trees, weather)) for g in groups]
+    return [(indices=g.indices, buffers=_buffers(backend, g.trees, weather)) for g in groups]
 end
 
 # indices maps a physical slot to the current logical row. A deletion makes
 # a hole, which can be filled from the tail without shifting the other trees.
-function _update_group!(group, current, fresh, weather)
+function _update_group!(backend, group, current, fresh, weather)
     (; indices, buffers) = group
     trees = buffers.trees
     tail = length(indices)
@@ -106,7 +104,7 @@ function _update_group!(group, current, fresh, weather)
     end
     resize!(indices, n)
     resize!(trees, n)
-    n > length(buffers.models) && return (; indices, buffers=_buffers(trees, weather))
+    n > length(buffers.models) && return (; indices, buffers=_buffers(backend, trees, weather))
     resize!(buffers.rows, n)
     resize!(buffers.samples, n)
     resize!(buffers.results, n)
@@ -124,8 +122,8 @@ function _update_group!(group, current, fresh, weather)
     return group
 end
 
-function _refresh_workspace(previous, sources, batch, trials, weather)
-    isnothing(previous) && return _workspace(batch, trials, weather)
+function _refresh_workspace(backend, previous, sources, batch, trials, weather)
+    isnothing(previous) && return _workspace(backend, batch, trials, weather)
     rows = findall(iszero, sources)
     additions = isempty(rows) ? () : _new_groups(batch, trials, rows)
     isnothing(additions) && return nothing
@@ -137,11 +135,11 @@ function _refresh_workspace(previous, sources, batch, trials, weather)
     groups = NamedTuple[]
     for group in previous
         fresh = pop!(pending, eltype(group.buffers.trees), nothing)
-        updated = _update_group!(group, current, fresh, weather)
+        updated = _update_group!(backend, group, current, fresh, weather)
         isnothing(updated) || push!(groups, updated)
     end
     for g in values(pending)
-        push!(groups, (indices=g.indices, buffers=_buffers(g.trees, weather)))
+        push!(groups, (indices=g.indices, buffers=_buffers(backend, g.trees, weather)))
     end
     return length(groups) == 1 ? [only(groups)] : groups
 end
@@ -182,15 +180,17 @@ function _pack!(group, batch, trials, common)
     return shared
 end
 
-function PSE.run_batch!(batch::PSE.ModelBatch{<:PB.Monteith}, ::PSE.GPU)
+function PSE.run_batch!(batch::PSE.ModelBatch{<:PB.Monteith},
+    executor::PSE.GPU{<:KernelAbstractions.Backend})
+    backend = executor.backend
     first(batch).constants isa PM.Constants{<:LeafFloat} || return PSE.BatchUnavailable()
     trials = PSE.local_trials(batch, (:photosynthesis, :stomatal_conductance))
     isnothing(trials) && return PSE.BatchUnavailable()
     common = _sample(first(batch))
     isnothing(common) && return PSE.BatchUnavailable()
-    update = (previous, sources) -> _refresh_workspace(previous, sources, batch, trials, common)
-    groups = PSE.batch_workspace!(batch, (:metal, Metal.device()); update) do
-        _workspace(batch, trials, common)
+    update = (previous, sources) -> _refresh_workspace(backend, previous, sources, batch, trials, common)
+    groups = PSE.batch_workspace!(batch, PSE.gpu_device_key(backend); update) do
+        _workspace(backend, batch, trials, common)
     end
     isnothing(groups) && return PSE.BatchUnavailable()
     return _run_groups!(groups, batch, trials, common, _leaf_constants(first(batch).constants))
