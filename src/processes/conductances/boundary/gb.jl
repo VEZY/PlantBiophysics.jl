@@ -32,8 +32,8 @@ function gbₕ_free(Tₐ, Tₗ, d, Dₕ₀=PlantMeteo.Constants().Dₕ₀)
     if abs(Tₗ - Tₐ) > zeroT
         Gr = _literal(d, 1.58e8) * d^3 * abs(Tₗ - Tₐ) # Grashof number (Monteith and Unsworth, 2013)
         # !Note: Leuning et al. (1995) use 1.6e8 (eq. E4).
-        # Leuning et al. (1995) eq. E3:
-        Gbₕ_free = _literal(Gr, 0.5) * get_Dₕ(Tₐ, Dₕ₀) * (Gr ^ _literal(Gr, 0.25)) / d
+        # Leuning et al. (1995), eq. E3. Evaluate the fourth root without a general power.
+        Gbₕ_free = _literal(Gr, 0.5) * get_Dₕ(Tₐ, Dₕ₀) * sqrt(sqrt(Gr)) / d
     else
         Gbₕ_free = zeroT
     end
