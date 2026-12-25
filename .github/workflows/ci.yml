@@ -1,7 +1,11 @@
 name: CI
 on:
-  - push
-  - pull_request
+  # A branch with a pull request needs only one copy of the test matrix.
+  push:
+    branches: [master]
+    tags: "*"
+  pull_request:
+  workflow_dispatch:
 jobs:
   test:
     name: Julia ${{ matrix.version }} - ${{ matrix.os }} - ${{github.event_name }}
