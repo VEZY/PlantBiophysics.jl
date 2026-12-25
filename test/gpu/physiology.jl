@@ -50,3 +50,13 @@ end
         end
     end
 end
+
+include("../monteith-cases.jl")
+@testset "Low-wind energy balance on $driver" begin
+    for (photo, law, width, photons, root, energy) in low_wind_cases()
+        scene, weather = low_wind_leaf(energy, photo, law, width, photons)
+        sim = run!(scene; executor=PSE.GPU(driver; strict=true), performance=true)
+        @test gpu_batches(sim) == 1
+        check_low_wind(final_state(sim, 1), energy, weather, root)
+    end
+end
