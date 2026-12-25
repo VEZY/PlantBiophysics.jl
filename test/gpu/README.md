@@ -6,16 +6,14 @@ and runs the three models together for each leaf.
 
 ## Set up the example
 
-Use this checkout and the matching [PlantSimEngine branch](https://github.com/VirtualPlantLab/PlantSimEngine.jl/pull/257).
-With both checkouts side by side, use a separate empty Julia project
-and set the working directory to the PlantBiophysics checkout root.
+Use PlantSimEngine 0.16.1 or later. Start with an empty Julia project and
+set the working directory to the PlantBiophysics checkout root.
 Install the packages in that project once.
 
 ```julia
 using Pkg
-Pkg.develop(path="../PlantSimEngine")
 Pkg.develop(path=".")
-Pkg.add(["PlantMeteo", "Metal"])
+Pkg.add(["PlantSimEngine", "PlantMeteo", "Metal"])
 ```
 
 This example uses Metal on Apple silicon. The engine also accepts

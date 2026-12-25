@@ -102,8 +102,8 @@ Dict(
 
 ## Run the same leaves on a GPU
 
-With a version of PlantSimEngine that provides `run_kernel_batch!`, the
-same three applications can run together on a GPU. The two leaves form
+With PlantSimEngine 0.16.1 or later, the same three applications can
+run together on a GPU. The two leaves form
 one Monteith batch per hour. Each row keeps its own inputs.
 
 | Leaf | Photon flux `aPPFD` | Absorbed shortwave `Ra_SW_f` | Width `d` |
@@ -186,7 +186,7 @@ Use `strict=true` to detect the decline.
 Compare GPU results against fresh scalar runs with the same weather,
 including the iteration count and the balance `Rn - H - λE`.
 See [how to add a model](../extending/implement_a_model.md)
-for supported combinations and [the driver example](https://github.com/VEZY/PlantBiophysics.jl/tree/44e4555fa75e083d0fedc38c1f0d26080a47cf29/test/gpu)
+for supported combinations and [the driver example](https://github.com/VEZY/PlantBiophysics.jl/tree/master/test/gpu)
 for a scene with two photosynthesis models.
 
 ### Run many independent light conditions in one batch

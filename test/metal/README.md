@@ -6,7 +6,7 @@ two photosynthesis models in the same scene.
 
 Use Julia 1.12 or later on Apple silicon. Start Julia with this directory as
 the active project. The project selects the local PlantBiophysics checkout
-and the experimental batch API from PlantSimEngine PR 257.
+and a registered PlantSimEngine release with GPU support (0.16.1 or later).
 
 ```julia
 using Pkg

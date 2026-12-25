@@ -275,8 +275,8 @@ When contributing another law to the package, work through these checks.
    alone does not establish convergence. Check tolerances in the physical
    units of each variable, especially near zero.
 
-The [input conversions](https://github.com/VEZY/PlantBiophysics.jl/blob/44e4555fa75e083d0fedc38c1f0d26080a47cf29/ext/leaf_inputs.jl)
-and [device tests](https://github.com/VEZY/PlantBiophysics.jl/blob/44e4555fa75e083d0fedc38c1f0d26080a47cf29/test/gpu/runtests.jl)
+The [input conversions](https://github.com/VEZY/PlantBiophysics.jl/blob/master/ext/leaf_inputs.jl)
+and [device tests](https://github.com/VEZY/PlantBiophysics.jl/blob/master/test/gpu/runtests.jl)
 show how the built-in laws are handled. These conversion functions are
 internal to PlantBiophysics. In your own package, use PlantSimEngine's
 batch interface for an independently scheduled model.

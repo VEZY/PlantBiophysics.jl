@@ -38,7 +38,9 @@ conductance, leaf temperature, and exchanges of heat and water. It also
 provides simple canopy light-interception models.
 
 The models run together through PlantSimEngine and can be applied to one
-leaf, several organs, or a whole plant.
+leaf, several organs, or a whole plant. For a canopy with many leaves, you
+can [run the leaf energy balance on a GPU](simulation/several_objects_simulation.md#Run-the-same-leaves-on-a-GPU)
+with the same model declarations.
 
 If you are new to the package, the [Design page](concepts/package_design.md)
 introduces processes, models, parameters, and simulation inputs.

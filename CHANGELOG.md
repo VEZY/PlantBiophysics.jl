@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.19.0
+
+### Migration for custom stomatal models
+
+Custom stomatal models must now declare both `Gₛ` (CO₂) and `Gₗw` (water)
+and write both values on each call. The [model guide](docs/src/extending/implement_a_model.md)
+shows how to implement the two conductance contracts. For an energy balance
+without a stomatal model, supply the leaf water conductance explicitly.
+
+### Model additions and fixes
 
 - Add bounded `Evaluation.fit` methods for the Márquez and Johnson–Berry
   photosynthesis models using prescribed intercellular CO₂, leaf temperature
@@ -22,11 +31,8 @@
   Its default pathway coefficient is a documented prior; stomatal intercepts
   remain stomatal CO₂ quantities. Use a transport-aware photosynthesis model
   to include cuticular CO₂ diffusion as well as water loss.
-- Require every stomatal provider to publish `Gₗw` alongside `Gₛ`. Photosynthesis
-  and Monteith forward this value through their nested trial calls and publish
-  the accepted state. Remove Monteith's optional-variable fallback. Custom
-  providers must declare both conductance contracts; energy-only simulations
-  must prescribe water conductance explicitly.
+- Forward both conductances through the nested photosynthesis and Monteith
+  trial calls and publish the accepted state.
 - Document a conditional high-light-fit/lower-light test of the four hypotheses,
   separate from unchanged-coefficient coupled transfer. The rectangular response
   and Johnson–Berry are close on this dataset; no universal winner is claimed.
@@ -38,8 +44,8 @@
 
 - Add a KernelAbstractions extension for local light, photosynthesis,
   stomatal conductance, energy balance and organ respiration models. This
-  requires a PlantSimEngine version with the batch API and an explicitly
-  loaded GPU driver. Older engines retain scalar execution.
+  requires PlantSimEngine 0.16.1 or later and an explicitly loaded GPU
+  driver. PlantSimEngine 0.15 and 0.16.0 retain scalar execution.
 - Monteith publishes chloroplast CO₂ (`C꜀`) from the accepted transport
   state. Its `Gbc` is per face. The iterative photosynthesis trial uses
   the current conductance across all exchanging faces, including the first
