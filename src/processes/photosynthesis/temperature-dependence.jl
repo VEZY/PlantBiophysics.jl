@@ -81,8 +81,8 @@ PlantBiophysics.arrhenius(A.VcMaxRef,A.Eₐᵥ,28.0-constants.K₀,A.Tᵣ-consta
 function arrhenius(A, Eₐ, Tₖ, Tᵣₖ, Hd, Δₛ, R=PlantMeteo.Constants().R)
     # Equation split in 3 parts for readability:
     ftk1 = arrhenius(A, Eₐ, Tₖ, Tᵣₖ, R)
-    ftk2 = (1.0 + exp((Tᵣₖ * Δₛ - Hd) / (Tᵣₖ * R)))
-    ftk3 = (1.0 + exp((Tₖ * Δₛ - Hd) / (Tₖ * R)))
+    ftk2 = 1 + exp((Tᵣₖ * Δₛ - Hd) / (Tᵣₖ * R))
+    ftk3 = 1 + exp((Tₖ * Δₛ - Hd) / (Tₖ * R))
 
     ftk = ftk1 * ftk2 / ftk3
 
@@ -162,5 +162,5 @@ get_km(28,25,210.0)
 function get_km(Tₖ, Tᵣₖ, O₂, R=PlantMeteo.Constants().R)
     KC = arrhenius(oftype(Tₖ, 404.9), oftype(Tₖ, 79430.0), Tₖ, Tᵣₖ, R)
     KO = arrhenius(oftype(Tₖ, 278.4), oftype(Tₖ, 36380.0), Tₖ, Tᵣₖ, R)
-    return KC * (1.0 + O₂ / KO)
+    return KC * (1 + O₂ / KO)
 end

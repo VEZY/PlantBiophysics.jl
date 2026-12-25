@@ -17,6 +17,11 @@ struct Beer{T} <: AbstractLight_InterceptionModel
     k::T
 end
 
+# A small optical depth can round exp(-τ) to one in single precision.
+# The lost flux would be amplified when dividing by LAI for a mean leaf.
+_beer_absorbed_fraction(τ) = 1.0 - exp(-τ)
+_beer_absorbed_fraction(τ::Float32) = -expm1(-τ)
+
 """
     run!(object, environment, constants = Constants())
 
@@ -46,7 +51,7 @@ only(model_objects(scene)).status.aPPFD
 function PlantSimEngine.run!(model::Beer, status, environment, constants, context=nothing)
     status.aPPFD =
         environment.Ri_PAR_f *
-        (1.0 - exp(-model.k * status.LAI)) *
+        _beer_absorbed_fraction(model.k * status.LAI) *
         constants.J_to_umol
 end
 

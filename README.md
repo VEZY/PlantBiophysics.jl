@@ -58,6 +58,14 @@ operations support those types. Model parameter types do not implicitly change
 runtime status carriers: use `type_promotion` for a general mapping or
 `status_transform` for variable-specific conversion.
 
+## Run leaf models on a GPU
+
+With PlantSimEngine 0.16.1 or later, install and import your GPU driver in
+the simulation project. Keep the same model declarations and pass
+`executor=PlantSimEngine.GPU()` to `run!`. The [two-leaf example](docs/src/simulation/several_objects_simulation.md)
+shows how to change the photosynthesis model and check the selected device.
+The GPU driver and KernelAbstractions remain optional for CPU simulations.
+
 ## Development
 
 PlantBiophysics supports PlantSimEngine 0.15 and 0.16.

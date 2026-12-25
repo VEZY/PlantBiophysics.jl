@@ -86,8 +86,8 @@ PlantSimEngine.Authoring.parameter_metadata(::ConstantAbsorption) = (
 )
 
 function PlantSimEngine.run!(model::ConstantAbsorption, status, environment, constants, context=nothing)
-    par = _finite_nonnegative_radiation(:Ri_PAR_f, environment.Ri_PAR_f, model)
-    nir = _finite_nonnegative_radiation(:Ri_NIR_f, environment.Ri_NIR_f, model)
+    par = _finite_nonnegative_radiation(:Ri_PAR_f, environment.Ri_PAR_f, model, context)
+    nir = _finite_nonnegative_radiation(:Ri_NIR_f, environment.Ri_NIR_f, model, context)
     status.Ra_PAR_f = model.α_PAR * par
     status.Ra_NIR_f = model.α_NIR * nir
     status.Ra_SW_f = status.Ra_PAR_f + status.Ra_NIR_f

@@ -214,3 +214,69 @@ area bases should be an explicit model step. The
 The built-in implementations are useful starting points:
 [`Medlyn`](@ref) for stomatal conductance, [`FvcbRaw`](@ref) for photosynthesis
 without conductance coupling, and [`Monteith`](@ref) for coupled energy balance.
+
+## Can this model run in a GPU batch?
+
+The `BandB` model above works with scalar `Fvcb`. A batch containing
+this custom model falls back to the CPU with `PlantSimEngine.GPU()`.
+The built-in models use a shared optional KernelAbstractions extension.
+
+| Calculation | Device models | Inputs and coupling |
+| --- | --- | --- |
+| Light | `Beer`, `BeerShortwave`, `ConstantAbsorption` | Incident irradiance and model-specific canopy inputs |
+| Ground to leaf | `GroundToMeanLeafPPFD`, `GroundToMeanLeafShortwave` | Positive LAI and the corresponding absorbed ground flux |
+| Prescribed carbon | `ConstantA`, `FvcbRaw` | Independent applications with a prescribed rate or intercellular CO₂ |
+| Gas exchange | `Fvcb`, `FvcbIter`, `ConstantAGs` | Stomatal conductance on the same leaf |
+| CO₂ transport | `FvcbMarquez`, `FvcbRectangularMarquez`, `JohnsonBerry`, `JohnsonBerryThermal` | Wrap the stomatal model in `CuticularConductance`, even for zero cuticle |
+| Conductance | `Medlyn`, `Tuzet`, `ConstantGs`, `CuticularConductance` | Supply leaf water potential for Tuzet |
+| Energy balance | `Monteith` | Couples to the gas exchange or transport rows above |
+| Maintenance | `Q10MaintenanceRespiration` | Organ mass and temperature, independently for each organ |
+
+`HydraulicLeafEnergy` and `SteadyPlantHydraulics` stay on the CPU.
+They sum demand across leaves and publish the accepted energy state after
+the plant water balance converges. A local unpublished trial cannot
+perform those operations. Energy balance with prescribed water
+conductance and either `ConstantA` or `FvcbRaw` also uses the CPU.
+
+Use `PlantSimEngine.GPU(strict=true)` to catch a declined batch when testing
+a new combination. See [the two-leaf example](../simulation/several_objects_simulation.md).
+
+In this coupling, `Monteith` owns the iteration. Its single
+`run_batch!` method delegates to `PlantSimEngine.run_kernel_batch!`.
+PlantSimEngine follows the dependencies selected for each leaf. During
+the solve the ordinary `run!` methods share private state, so a change
+in trial leaf temperature is immediately visible to photosynthesis.
+Only the final outputs return to the scene.
+
+When contributing another law to the package, work through these checks.
+
+1. **Keep the equation in the scalar model.** Keep fields parametric
+   like `g0::T` in `BandB{T}`. Each instance has a concrete type and the
+   CPU can still work with richer numbers. Choose storage that can hold
+   the result, including any uncertainty propagated from the inputs.
+   Restrict the values accepted by the device method and prepare any
+   conversions there. Inspect every helper called by
+   `run!`, including `gs_coupling`. Keep logging, allocations of dynamic
+   arrays and exceptions out of the device calculation.
+2. **Separate parameters from inputs.** The package's optional
+   KernelAbstractions extension converts supported parameter sets to
+   `Float32` and reads external inputs at each step. For example, `Tuzet`
+   needs the current `Ψₗ`, while `Medlyn` gets its inputs from the local
+   calculation. `Fvcb` reads `aPPFD` from the leaf. `ConstantAGs` prescribes
+   assimilation, so it needs no photon flux. Both still need the radiation
+   used by `Monteith`.
+3. **Check the call contract.** Each declared child runs at least once
+   on the same leaf, with the same sampled weather and `publish=false`.
+   Every child output must be included in the parent's outputs. Leave
+   whole-plant reductions and changes to plant structure outside the solve.
+4. **Compare against scalar results.** Exercise darkness, high light,
+   water stress and per-leaf overrides. Check all Monteith outputs,
+   the energy residual and the number of iterations. A finite result
+   alone does not establish convergence. Check tolerances in the physical
+   units of each variable, especially near zero.
+
+The [input conversions](https://github.com/VEZY/PlantBiophysics.jl/blob/master/ext/leaf_inputs.jl)
+and [device tests](https://github.com/VEZY/PlantBiophysics.jl/blob/master/test/gpu/runtests.jl)
+show how the built-in laws are handled. These conversion functions are
+internal to PlantBiophysics. In your own package, use PlantSimEngine's
+batch interface for an independently scheduled model.

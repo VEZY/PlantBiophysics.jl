@@ -68,6 +68,15 @@ sensible heat to the air; a negative value means it gains heat from the air.
 `λE` is an energy flux, not a mass of transpired water. Radiation and heat
 fluxes here are expressed per unit reference leaf surface area.
 
+With a [transport model](transport_photosynthesis.md), the accepted
+chloroplast CO₂ concentration (`C꜀`) includes the drop across the mesophyll.
+For `Fvcb`, `FvcbIter` and `ConstantAGs`, `C꜀ = Cᵢ`. An energy-only
+calculation with prescribed assimilation cannot infer these concentrations.
+
+Monteith reports boundary conductance to CO₂ (`Gbc`) per face. For
+`FvcbIter` it supplies the total over all gas-exchanging faces to each
+photosynthesis trial, so both models use the same surface CO₂ gradient.
+
 Other outputs include net longwave radiation (`Ra_LW_f`), leaf-surface and
 intercellular CO₂ (`Cₛ` and `Cᵢ`), boundary-layer conductances (`Gbₕ` and
 `Gbc`), the vapour pressure difference (`Dₗ`), and the iteration counter

@@ -51,7 +51,7 @@ Geometry-resolved light uses the represented mesh surface as the reference
 area and couples directly to leaf physiology with the `:surface_area` contract.
 """ verbose = false
 
-function _finite_positive_lai(lai, model)
+function _finite_positive_lai(lai, model, context=nothing)
     (lai isa Real && isfinite(lai) && lai > 0) || throw(
         DomainError(
             lai,
@@ -94,11 +94,12 @@ function PlantSimEngine.run!(
     constants,
     context=nothing,
 )
-    lai = _finite_positive_lai(status.LAI, model)
+    lai = _finite_positive_lai(status.LAI, model, context)
     radiation = _finite_nonnegative_radiation(
         :aPPFD_ground,
         status.aPPFD_ground,
         model,
+        context,
     )
     status.aPPFD_leaf_mean = radiation / lai
     return nothing
@@ -136,17 +137,18 @@ function PlantSimEngine.run!(
     constants,
     context=nothing,
 )
-    lai = _finite_positive_lai(status.LAI, model)
+    lai = _finite_positive_lai(status.LAI, model, context)
     radiation = _finite_nonnegative_radiation(
         :Ra_SW_f_ground,
         status.Ra_SW_f_ground,
         model,
+        context,
     )
     status.Ra_SW_f_leaf_mean = radiation / lai
     return nothing
 end
 
-function _finite_nonnegative_radiation(name::Symbol, radiation, model)
+function _finite_nonnegative_radiation(name::Symbol, radiation, model, context=nothing)
     (radiation isa Real && isfinite(radiation) && radiation >= 0) || throw(
         DomainError(
             radiation,

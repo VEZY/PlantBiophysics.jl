@@ -8,9 +8,9 @@ Iterative implementation, *i.e.* the assimilation is computed iteratively over C
 
 $FVCB_PARAMETERS
 - `iter_A_max::Int`: maximum number of iterations allowed for the iteration on the assimilation.
-- `ΔT_A::T = 1`: threshold bellow which the assimilation is considered constant. Given in
-percent of change, *i.e.* 1% means that two successive assimilations with less than 1%
-difference in value are considered the same value.
+- `ΔT_A::T = 1`: tolerance for the relative change in assimilation,
+  expressed as a fraction of its previous magnitude. Use `ΔT_A=0.01`
+  for a 1% tolerance.
 
 $FVCB_NOTES
 """
@@ -118,7 +118,7 @@ Modify the first argument in place for A, Gₛ and Cᵢ:
     - `aPPFD` (μmol[photon] m[leaf]⁻² s⁻¹): absorbed Photosynthetic
       Photon Flux Density per unit reference leaf surface area. For geometry-resolved
       light, this is the represented mesh surface area (`:surface_area`).
-    - `Gbc` (mol m-2 s-1): boundary conductance for CO₂
+    - `Gbc` (mol m-2 s-1): boundary conductance for CO₂ across all exchanging faces
     - `Dₗ` (kPa): is the difference between the vapour pressure at the leaf surface and the
     saturated air vapour pressure in case you're using the stomatal conductance model of [`Medlyn`](@ref).
 - `status`: A status, usually the leaf status (*i.e.* leaf.status)
@@ -167,7 +167,7 @@ function PlantSimEngine.run!(m::FvcbIter, status, environment, constants=PlantMe
 
     # Start with a probable value for Cₛ and Cᵢ:
     status.Cₛ = environment.Cₐ
-    status.Cᵢ = status.Cₛ * 0.75
+    status.Cᵢ = status.Cₛ * _literal(status.Cₛ, 0.75)
     # Tranform Celsius temperatures in Kelvin:
     Tₖ = status.Tₗ - constants.K₀
     Tᵣₖ = m.Tᵣ - constants.K₀
@@ -200,10 +200,7 @@ function PlantSimEngine.run!(m::FvcbIter, status, environment, constants=PlantMe
     # Net assimilation (μmol m-2 s-1)
     status.A = Fvcb_net_assimilation(status.Cᵢ, Vⱼ, Γˢ, VcMax, Km, Rd, m.TPURef)
 
-    iter = true
-    iter_inc = 1
-
-    while iter
+    for _ in 1:m.iter_A_max
         # Stomatal conductance (mol[CO₂] m-2 s-1)
         # FvCBIter owns Gₛ and Gₗw; each stomatal evaluation is an unpublished trial.
         PlantSimEngine.run_call!(
@@ -219,23 +216,20 @@ function PlantSimEngine.run!(m::FvcbIter, status, environment, constants=PlantMe
         status.Cᵢ = min(status.Cₛ, status.Cₛ - status.A / status.Gₛ)
 
         if status.Cᵢ <= zero(status.Cᵢ)
-            status.Cᵢ = 1e-9
+            status.Cᵢ = _literal(status.Cᵢ, 1e-9)
             A_new = -Rd
         else
             # Net assimilation (μmol m-2 s-1):
             A_new = Fvcb_net_assimilation(status.Cᵢ, Vⱼ, Γˢ, VcMax, Km, Rd, m.TPURef)
         end
 
-        if abs(A_new - status.A) / status.A <= m.ΔT_A ||
-           iter_inc == m.iter_A_max
-
-            iter = false
-        end
-
+        # A negative assimilation is a net release of CO₂. Use its magnitude
+        # to test convergence, and avoid dividing by zero at compensation.
+        converged = abs(A_new - status.A) <= m.ΔT_A * abs(status.A)
         status.A = A_new
-
-        iter_inc += 1
+        converged && break
     end
+    return nothing
 end
 
 """
@@ -245,20 +239,22 @@ Net assimilation following the Farquhar–von Caemmerer–Berry (FvCB) model for
 (Farquhar et al., 1980; von Caemmerer and Farquhar, 1981)
 """
 function Fvcb_net_assimilation(Cᵢ, Vⱼ, Γˢ, VcMax, Km, Rd, TPU)
-    # Electron-transport-limited rate of CO₂ assimilation (RuBP regeneration-limited):
-    Wⱼ = Vⱼ * (Cᵢ - Γˢ) / (Cᵢ + 2.0 * Γˢ)
+    # Apply the limitation before multiplying by Cᵢ - Γˢ. Its sign
+    # changes below compensation, even in darkness when Vⱼ is zero.
+    Wⱼ = Vⱼ / (Cᵢ + 2 * Γˢ)
     # See Von Caemmerer, Susanna. 2000. Biochemical models of leaf photosynthesis.
     # Csiro publishing, eq. 2.23.
     # NB: here the equation is modified because we use Vⱼ instead of J, but it is the same.
 
     # Rubisco-carboxylation-limited rate of CO₂ assimilation (RuBP activity-limited):
-    Wᵥ = VcMax * (Cᵢ - Γˢ) / (Cᵢ + Km)
+    Wᵥ = VcMax / (Cᵢ + Km)
 
-    ag = 0.0
-    Wₚ = (Cᵢ - Γˢ) * 3 * TPU / (Cᵢ - (1 .+ 3 * ag) * Γˢ)
+    # With no glycolate diversion (ag = 0), the CO₂ terms cancel. Use
+    # the continuous limit at Cᵢ = Γˢ instead of evaluating 0 / 0.
+    Wₚ = 3 * TPU
 
     # Net assimilation (μmol m-2 s-1):
-    A = min(Wᵥ, Wⱼ, Wₚ) - Rd
+    A = min(min(Wᵥ, Wⱼ) * (Cᵢ - Γˢ), Wₚ) - Rd
     return A
 end
 

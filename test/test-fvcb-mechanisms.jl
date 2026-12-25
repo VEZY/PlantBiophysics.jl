@@ -127,6 +127,8 @@ PlantBiophysics.gs_closure(m::WeatherDependentReviewGs, status, environment,
             run!(scene)
             s = only(model_objects(scene)).status
             @test all(isfinite,(s.A,s.Gₗw,s.λE,s.Tₗ))
+            @test :C꜀ in keys(PlantSimEngine.outputs_(Monteith()))
+            @test s.C꜀ ≈ s.Cᵢ - s.A / m.gm
             @test s.Gₗw ≈ constants.Gsc_to_Gsw*s.Gₛ+.005
             @test abs(s.Rn-s.H-s.λE) < 1e-8
         end

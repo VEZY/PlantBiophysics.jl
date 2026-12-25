@@ -123,15 +123,21 @@ function PlantSimEngine.run!(m::Q10MaintenanceRespiration, status, environment,
         throw(ArgumentError("structural_mass_gDM must be finite and nonnegative"))
     isfinite(temperature) && temperature > oftype(float(temperature), constants.K₀) ||
         throw(ArgumentError("organ_temperature_C must be finite and above absolute zero"))
-    daily_rate = mass * m.P_alive * m.Mr *
-        m.Q10^((temperature-m.T_ref) / oftype(m.T_ref, 10))
+    daily_rate, co2_rate = _maintenance_rates(m, mass, temperature)
     isfinite(daily_rate) || throw(DomainError(daily_rate,
         "Q10 respiration overflow: check the organ temperature and parameter validity range"))
-    # Reduce the unit ratio before converting it. Both integers overflow Float16.
-    co2_rate = daily_rate / m.grams_CH2O_per_mol_CO2 * oftype(daily_rate, 1_000_000 // 86_400)
     isfinite(co2_rate) || throw(DomainError(co2_rate,
         "Respiratory CO2 conversion overflow: check the rate and molar conversion"))
     status.Rm_gCH2O_per_day_at_T = daily_rate
     status.Rm_CO2_umol_s = co2_rate
     return nothing
+end
+
+# Pure numerical part used by both the scalar and device methods.
+@inline function _maintenance_rates(m, mass, temperature)
+    daily_rate = mass * m.P_alive * m.Mr *
+        m.Q10^((temperature-m.T_ref) / oftype(m.T_ref, 10))
+    # Reduce the unit ratio before converting it. Both integers overflow Float16.
+    co2_rate = daily_rate / m.grams_CH2O_per_mol_CO2 * oftype(daily_rate, 1_000_000 // 86_400)
+    return daily_rate, co2_rate
 end

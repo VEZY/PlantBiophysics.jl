@@ -132,7 +132,7 @@ Craig V. M. Barton, Kristine Y. Crous, Paolo De Angelis, Michael Freeman, et Lis
 Global Change Biology 17 (6): 2134‑44. https://doi.org/10.1111/j.1365-2486.2010.02375.x.
 """
 function gs_closure(model::Medlyn, status, environment, constants=nothing, context=nothing)
-    (1.0 + model.g1 / sqrt(max(1e-9, status.Dₗ))) / status.Cₛ
+    (1 + model.g1 / sqrt(max(_literal(status.Dₗ, 1e-9), status.Dₗ))) / status.Cₛ
 end
 
 PlantSimEngine.timestep_hint(::Type{<:Medlyn}) = (

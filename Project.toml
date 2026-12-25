@@ -1,6 +1,6 @@
 name = "PlantBiophysics"
 uuid = "7ae8fcfa-76ad-4ec6-9ea7-5f8f5e2d6ec9"
-version = "0.18.1"
+version = "0.19.0"
 authors = ["remi.vezy <VEZY@users.noreply.github.com> and contributors"]
 
 [deps]
@@ -17,15 +17,18 @@ Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
 YAML = "ddb6d928-2868-570f-bddf-ab3f9cf99eb6"
 
 [weakdeps]
+KernelAbstractions = "63c18a36-062a-441e-b654-da1e3ab1ce7c"
 MonteCarloMeasurements = "0987c9cc-fe09-11e8-30f0-b96dd679fdca"
 
 [extensions]
+PlantBiophysicsKernelAbstractionsExt = "KernelAbstractions"
 PlantBiophysicsMonteCarloMeasurementsExt = "MonteCarloMeasurements"
 
 [compat]
 CSV = "0.8, 0.10, 1.0"
 DataFrames = "1"
 Dates = "1.10"
+KernelAbstractions = "0.9.38, 0.10"
 LinearAlgebra = "1.10"
 LsqFit = "0.12, 0.13, 0.15, 0.16"
 MonteCarloMeasurements = "1"

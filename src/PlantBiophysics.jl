@@ -24,6 +24,11 @@ import LsqFit
 using RecipesBase
 import Statistics
 
+# Keep empirical constants in single precision for Float32 leaf calculations.
+# Other number types retain their usual promotion rules.
+_literal(_, x) = x
+_literal(::Float32, x) = Float32(x)
+
 # Generic process methods
 include("processes/light/light_interception.jl")
 include("processes/light/radiation_basis.jl")
@@ -35,7 +40,7 @@ include("processes/energy/energy_balance.jl")
 include("conversions.jl")
 
 # γ_star
-include("processes/γ_star.jl")
+include("processes/gamma_star.jl")
 
 # Light interception
 include("processes/light/Beer.jl")

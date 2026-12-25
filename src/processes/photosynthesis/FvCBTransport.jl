@@ -152,6 +152,11 @@ function _transport_biochemistry(m::AbstractTransportPhotosynthesis, Tleaf,
     f = m.base
     Tₖ, Tᵣₖ = Tleaf - constants.K₀, f.Tᵣ - constants.K₀
     isfinite(Tleaf) && Tₖ > 0 || throw(ArgumentError("A physical leaf temperature is required"))
+    return _transport_rates(m, Tₖ, Tᵣₖ, constants)
+end
+
+function _transport_rates(m, Tₖ, Tᵣₖ, constants)
+    f = m.base
     capacity, nL, nC = _transport_capacity(m, Tₖ, Tᵣₖ, constants)
     return (Γ=Γ_star(Tₖ, Tᵣₖ, constants.R),
         Km=get_km(Tₖ, Tᵣₖ, f.O₂, constants.R),
@@ -181,7 +186,7 @@ function _transport_electrons(m::FvcbRectangularMarquez, light, Cc, b)
 end
 function _transport_electrons(m::Union{JohnsonBerry,JohnsonBerryThermal}, light, Cc, b)
     η = 1 - b.nL / b.nC + (3Cc + 7b.Γ) / ((4Cc + 8b.Γ) * b.nC)
-    isfinite(η) && η > zero(η) || throw(DomainError(η, "Nonpositive ATP-coupling efficiency"))
+    isfinite(η) && η > zero(η) || return oftype(η, NaN)
     photons = m.base.α * light
     return b.capacity * photons / (b.capacity + photons) / η
 end
@@ -194,12 +199,17 @@ This private kernel also permits conditional evaluation with measured Ci when
 function _transport_assimilation(m::AbstractTransportPhotosynthesis, light, Cc, b)
     isfinite(light) && light >= 0 && isfinite(Cc) && Cc >= 0 ||
         throw(ArgumentError("Nonnegative finite irradiance and chloroplast CO₂ required"))
+    value = _net_transport_rate(m, light, Cc, b)
+    isfinite(value) || throw(DomainError(value, "Invalid transport rate"))
+    return value
+end
+
+function _net_transport_rate(m, light, Cc, b)
     J = _transport_electrons(m, light, Cc, b)
     # Limit carboxylation before accounting for oxygenation. The common
     # factor Cc - Γ* changes sign below Γ* (Johnson & Berry 2021, Eq. 36
     # applies only above Γ*). Cancel Cc analytically to include Cc = 0.
-    carboxylation_per_co2 = min(b.VcMax / (Cc + b.Km), (J / 4) / (Cc + 2b.Γ))
-    return min(carboxylation_per_co2 * (Cc - b.Γ), 3m.base.TPURef) - b.Rd
+    return Fvcb_net_assimilation(Cc, J / 4, b.Γ, b.VcMax, b.Km, b.Rd, m.base.TPURef)
 end
 
 # Lamour et al. (2022), equation note, Eq. 13. The ternary transport term uses
@@ -212,8 +222,7 @@ end
 function _marquez_ci(A, Cs, gsc, gcw, gcc, water_ratio, k)
     gsw = gsc_to_gsw(gsc, water_ratio)
     denominator = gsc + gcc + gsw * k
-    denominator > zero(denominator) ||
-        throw(DomainError(denominator, "No positive epidermal CO₂ transport pathway"))
+    denominator > zero(denominator) || return oftype(denominator, NaN)
     return (Cs * (gsc + gcc - gsw * k) - A) / denominator
 end
 
@@ -224,7 +233,7 @@ function _transport_trial(m, A, Cs, light, coupling, gcw, gcc, water_ratio, k, b
     # Negative Cc is allowed only in bracket trials. Extending the biochemical
     # residual constantly below zero avoids poles; accepted roots are checked
     # against the unmodified physical domain below.
-    expected = _transport_assimilation(m, light, max(zero(Cc), Cc), b)
+    expected = _net_transport_rate(m, light, max(zero(Cc), Cc), b)
     return (residual=expected-A, A=A, Ci=Ci, Cc=Cc, gs=gs,
         Glw=gsc_to_gsw(gs, water_ratio)+gcw, expected=expected)
 end
@@ -233,16 +242,20 @@ _transport_root_tolerance(A, expected, Rd) =
     64eps(one(A)) * max(one(A), abs(A), abs(expected), abs(Rd))
 
 function _bisect_transport(trial, lo, hi)
-    return _bisect_transport_states(trial, trial(lo), trial(hi))
+    left, right = trial(lo), trial(hi)
+    signbit(left.residual) != signbit(right.residual) ||
+        iszero(left.residual) || iszero(right.residual) ||
+        throw(DomainError((lo, hi), "Photosynthesis root is not bracketed"))
+    root = _bisect_transport_states(trial, left, right)
+    abs(root.residual) <= 4 * _transport_root_tolerance(root.A, root.expected, zero(root.A)) ||
+        throw(ErrorException("Photosynthesis root did not converge"))
+    return root
 end
 
 function _bisect_transport_states(trial, left, right)
     lo, hi = left.A, right.A
     abs(left.residual) <= _transport_root_tolerance(left.A, left.expected, zero(left.A)) && return left
     abs(right.residual) <= _transport_root_tolerance(right.A, right.expected, zero(right.A)) && return right
-    signbit(left.residual) != signbit(right.residual) ||
-        iszero(left.residual) || iszero(right.residual) ||
-        throw(DomainError((lo, hi), "Photosynthesis root is not bracketed"))
     for _ in 1:160
         mid = lo + (hi-lo)/2
         state = trial(mid)
@@ -256,10 +269,8 @@ function _bisect_transport_states(trial, left, right)
             hi, right = mid, state
         end
     end
-    best = abs(left.residual) < abs(right.residual) ? left : right
-    abs(best.residual) <= 4 * _transport_root_tolerance(best.A, best.expected, zero(best.A)) ||
-        throw(ErrorException("Photosynthesis root did not converge"))
-    return best
+    # The caller checks the residual together with the other physical bounds.
+    return abs(left.residual) < abs(right.residual) ? left : right
 end
 
 function _admissible_transport(state, Rd)
@@ -288,7 +299,7 @@ function _solve_transport(m, Cs, light, coupling, gcw, gcc, water_ratio, k, b)
     # Low CO₂ can give net release below -Rd through photorespiration. The old
     # [-Rd, capacity] bracket excluded that valid part of the domain.
     upper = convert(T, min(b.VcMax, 3m.base.TPURef) - b.Rd)
-    lower = convert(T, _transport_assimilation(m, light, zero(T), b))
+    lower = convert(T, _net_transport_rate(m, light, zero(T), b))
     g0, slope = convert(T, coupling.g0), convert(T, coupling.slope)
     kink = iszero(slope) ? zero(T) : (convert(T, coupling.gs_min) - g0) / slope
     if iszero(gcc) && iszero(coupling.gs_min) && !iszero(slope)
@@ -302,7 +313,7 @@ function _solve_transport(m, Cs, light, coupling, gcw, gcc, water_ratio, k, b)
             else
                 upper = kink - margin
             end
-            lower <= upper || throw(DomainError((Cs, coupling), "No open CO₂ transport pathway"))
+            lower <= upper || return nothing
         end
     end
     trial(A) = _transport_trial(m, A, Cs, light, coupling, gcw, gcc, water_ratio, k, b)
@@ -322,34 +333,40 @@ function _solve_transport(m, Cs, light, coupling, gcw, gcc, water_ratio, k, b)
         end
         left, best = _advance_transport(trial, left, right, best, b.Rd)
     end
-    _admissible_transport(best, b.Rd) ||
-        throw(DomainError((Cs, coupling), "No admissible coupled photosynthesis state"))
-    return best
+    return _admissible_transport(best, b.Rd) ? best : nothing
 end
+
+# The CPU reports the physical cause immediately. Device code marks the
+# result invalid so batch validation can reject it before publication.
+_transport_failure(error, context, status) = throw(error())
+_transport_cuticle(m, context) = (cuticular_water_conductance(m), cuticular_co2_conductance(m))
 
 function PlantSimEngine.run!(m::AbstractTransportPhotosynthesis, status, environment,
     constants=PlantMeteo.Constants(), context=nothing)
     all(isfinite, (status.Cₛ, status.aPPFD, environment.T, environment.Rh, environment.P)) &&
         status.Cₛ >= 0 && status.aPPFD >= 0 && environment.P > 0 && 0 <= environment.Rh <= 1 ||
-        throw(ArgumentError("Invalid CO₂, irradiance, pressure or humidity"))
+        return _transport_failure(() -> ArgumentError("Invalid CO₂, irradiance, pressure or humidity"), context, status)
     stomata = PlantSimEngine.call_model(context, :stomatal_conductance)
     coupling = gs_coupling(stomata, status, environment, constants, context)
     all(isfinite, values(coupling)) && coupling.gs_min >= 0 ||
-        throw(ArgumentError("Finite affine stomatal coupling and nonnegative floor required"))
-    gcw, gcc = cuticular_water_conductance(stomata), cuticular_co2_conductance(stomata)
-    wi = PlantMeteo.e_sat(status.Tₗ) / environment.P
-    ws = PlantMeteo.e_sat(environment.T) * environment.Rh / environment.P
-    0 <= wi < 1 && 0 <= ws < 1 || throw(DomainError((wi, ws), "Invalid vapour mole fractions"))
+        return _transport_failure(() -> ArgumentError("Finite affine stomatal coupling and nonnegative floor required"), context, status)
+    gcw, gcc = _transport_cuticle(stomata, context)
+    wi = _leaf_esat(context, status.Tₗ) / environment.P
+    ws = _leaf_esat(context, environment.T) * environment.Rh / environment.P
+    status.Tₗ > constants.K₀ && 0 <= wi < 1 && 0 <= ws < 1 ||
+        return _transport_failure(() -> DomainError((wi, ws), "Invalid temperature or vapour mole fractions"), context, status)
     k = (wi-ws)/(2-wi-ws)
-    b = _transport_biochemistry(m, status.Tₗ, constants)
+    b = _transport_rates(m, status.Tₗ - constants.K₀, m.base.Tᵣ - constants.K₀, constants)
     state = _solve_transport(m, status.Cₛ, status.aPPFD, coupling,
         gcw, gcc, constants.Gsc_to_Gsw, k, b)
+    isnothing(state) && return _transport_failure(
+        () -> DomainError(coupling, "No admissible coupled photosynthesis state"), context, status)
     status.A, status.Cᵢ, status.C꜀ = state.A, state.Ci, state.Cc
     PlantSimEngine.run_call!(context, :stomatal_conductance;
         sampled_environment=environment, publish=false)
     # Parent publishes the accepted conductances from the same carbon solve.
     isapprox(status.Gₛ, state.gs; rtol=128eps(one(state.gs)), atol=0) &&
         isapprox(status.Gₗw, state.Glw; rtol=128eps(one(state.Glw)), atol=0) ||
-        throw(ErrorException("Stomatal execution disagrees with gs_coupling"))
+        return _transport_failure(() -> ErrorException("Stomatal execution disagrees with gs_coupling"), context, status)
     return nothing
 end
