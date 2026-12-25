@@ -8,6 +8,7 @@ PlantMeteo = "4630fe09-e0fb-4da5-a846-781cb73437b6"
 PlantSimEngine = "9a576370-710b-4269-adf9-4f603a9c6423"
 
 [sources]
+PlantBiophysics = {path = "../.."}
 ArchimedLight = {url = "https://github.com/VEZY/ArchimedLight.jl.git", rev = "ca488e37cc5d7578689fbbcf4cf2d4643f30dba9"}
 
 [compat]

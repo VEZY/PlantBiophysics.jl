@@ -106,8 +106,9 @@ over the same four hourly conditions, alternating which executor goes first.
 The timer covers `continue!`, data transfers, synchronization and publication
 of leaf states. It excludes setup, compilation warmup, counters and validation.
 A separate instrumented cycle checks three GPU batches per hour. The final
-cycle compares every Monteith output on every leaf against the CPU reference
-and checks absorbed light and energy closure.
+cycle verifies convergence on both devices, compares every Monteith output
+on every leaf against the CPU reference and checks absorbed light and
+energy closure.
 
 The CSV rows prefixed with `summary,` report median milliseconds per hour,
 the ratio of medians, the number of GPU wins, counters and maximum errors.

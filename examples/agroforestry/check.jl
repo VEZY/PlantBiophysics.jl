@@ -1,19 +1,20 @@
 include("stand.jl")
 
 function check_plot(case)
+    energy = stand_energy()
     for leaf in case.plot.leaves
         s = final_state(case.sim, leaf.id)
         # Exact area of the ellipse approximated by a 12-sided polygon.
         @assert isapprox(s.area, 0.75 * leaf.length * leaf.d; rtol=2e-5)
         @assert s.aPPFD >= 0 && s.Ra_SW_f >= 0 && 0 <= s.sky_fraction <= 2
-        @assert 0 <= s.iter < 100
+        @assert 0 <= s.iter < energy.maxiter
         # The accepted state must also satisfy the temperature stopping rule.
         weather = case.plot.weather
-        heat_capacity = weather.ρ * PlantMeteo.Constants().Cₚ * 2 * s.Gbₕ
+        heat_capacity = weather.ρ * PlantMeteo.Constants().Cₚ * energy.aₛₕ * s.Gbₕ
         update = weather.T + (s.Rn - s.λE) / heat_capacity
-        @assert abs(update - s.Tₗ) <= Monteith().ΔT + 2eps(Float32(s.Tₗ))
+        @assert abs(update - s.Tₗ) <= energy.ΔT + 2eps(Float32(s.Tₗ))
         @assert abs(s.Rn - s.H - s.λE) <= 1e-4
-        @assert all(isfinite, values(NamedTuple{keys(PlantSimEngine.outputs_(Monteith()))}(s)))
+        @assert all(isfinite, values(NamedTuple{keys(PlantSimEngine.outputs_(energy))}(s)))
     end
 end
 
@@ -32,15 +33,16 @@ function check_pair(shaded, open_sky)
 end
 
 function compare_device(reference, candidate)
+    energy = stand_energy()
     @assert candidate.batches == length(reference.plot.crowns)
     differences = NamedTuple[]
     @assert reference.plot.leaves == candidate.plot.leaves
     for leaf in reference.plot.leaves
         ref = final_state(reference.sim, leaf.id)
         got = final_state(candidate.sim, leaf.id)
-        @assert isapprox(ref.Tₗ, got.Tₗ; atol=Monteith().ΔT)
+        @assert isapprox(ref.Tₗ, got.Tₗ; atol=energy.ΔT)
         @assert isapprox(ref.A, got.A; rtol=2e-4, atol=3e-4)
-        for name in keys(PlantSimEngine.outputs_(Monteith()))
+        for name in keys(PlantSimEngine.outputs_(energy))
             a, b = getproperty(ref, name), getproperty(got, name)
             atol = name === :H ? 1e-3 : 3e-4
             @assert b == Float32(b)

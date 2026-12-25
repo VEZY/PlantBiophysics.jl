@@ -1,5 +1,6 @@
 # Shared by the Metal checks and the portable CPU/GPU benchmark.
-const OUTPUTS = keys(PSE.outputs_(Monteith()))
+const CANOPY_ENERGY = Monteith(maxiter=100)
+const OUTPUTS = keys(PSE.outputs_(CANOPY_ENERGY))
 const SPECIES = (:cacao, :coffee, :shade)
 const PAR = (0., 120., 340., 210.) # incident PAR in W m⁻² of leaf surface
 
@@ -36,9 +37,9 @@ function scene(n, cycles)
         ModelSpec(ConstantAbsorption(0.8, 0.2); on=Many(scale=:Leaf)),
         # Select leaves with a common call tree in each application. Their
         # object IDs stay interleaved, including within the Medlyn batch.
-        ModelSpec(Monteith(maxiter=100); name=:crop_energy,
+        ModelSpec(CANOPY_ENERGY; name=:crop_energy,
             on=Many(scale=:Leaf, species=(:cacao, :coffee))),
-        ModelSpec(Monteith(maxiter=100); name=:shade_energy,
+        ModelSpec(CANOPY_ENERGY; name=:shade_energy,
             on=Many(scale=:Leaf, species=:shade)),
         ModelSpec(Fvcb(α=0.24); on=Many(scale=:Leaf)),
         ModelSpec(Medlyn(0.03, 9.); name=:cacao_gs, on=Many(scale=:Leaf, species=:cacao)),
@@ -48,6 +49,9 @@ function scene(n, cycles)
 end
 
 function check_leaf(ref, result, i, t)
+    # Agreement alone would accept two exhausted solves.
+    0 <= ref.iter < CANOPY_ENERGY.maxiter && 0 <= result.iter < CANOPY_ENERGY.maxiter ||
+        error("Monteith failed to converge at hour $t, leaf $i (CPU $(ref.iter), GPU $(result.iter))")
     for name in OUTPUTS
         a, b = ref[name], result[name]
         # A partial scalar fallback would write Float64 values in this fixture.

@@ -21,8 +21,14 @@ open_sky.summary
 final_state(shaded.sim, 1)
 ```
 
-The example uses PlantBiophysics 0.19 and PlantSimEngine 0.16.1. The
-project pins [ArchimedLight #75](https://github.com/VEZY/ArchimedLight.jl/pull/75)
+The example loads PlantBiophysics from the repository root via
+`[sources]` in [Project.toml](Project.toml). Keep the example inside the
+checkout so it uses the same Monteith implementation as the package tests.
+Check `pkgdir(PlantBiophysics)` if you previously ran the example against a
+registered release.
+
+The example uses PlantSimEngine 0.16.1 and pins
+[ArchimedLight #75](https://github.com/VEZY/ArchimedLight.jl/pull/75)
 because the registered ArchimedLight 0.4.0 does not allow PlantSimEngine
 0.16. Only this project needs the pin.
 
@@ -77,21 +83,23 @@ In a fresh session in this directory, load the check script, which includes
 import Metal
 include("check.jl")
 results = check_stand(driver=:Metal)
-results.differences
+@assert all(isempty, results.differences)
 ```
 
 The checks cover the leaf areas, stable crop geometry, convergence, energy
 closure and the number of GPU batches. Each template has its own energy
 application, giving three batches with the shade tree and two without it.
-The comparison lists every field outside the portable GPU test tolerances,
-including differences in iteration count. Use
-`@assert all(isempty, results.differences)` if exact iteration counts and
-agreement at those tolerances are required.
+The GPU executor uses `strict=true` to prevent silent fallback to the CPU.
+The assertion above separately checks numerical agreement. Inspect
+`results.differences` for the leaf ID, field and both values of any mismatch.
 
-On an M3 with PlantBiophysics 0.19.0, leaf 127 of the shade tree took
-64 iterations on CPU and 82 on Metal. Both passed the default temperature
-stopping criterion of 0.01 °C. Six fields differed at the portable test
-tolerances, including sensible heat by 0.066 W/m². All crop leaves passed
-those comparisons in both scenarios. Tightening the temperature criterion
-to 0.001 °C caused that shade leaf to reach the iteration limit on both
-executors. Check convergence before using different forcing or tolerances.
+With the Monteith correction in this checkout, all 2,880 comparisons on
+an Apple M3 passed at the portable GPU test tolerances, including the
+iteration counts. This covers 15 outputs per leaf across 144 leaves with the
+shade tree and 48 without it, at the default temperature tolerance of 0.01 °C.
+
+For a stricter check, set `ΔT=0.001` in `stand_energy()` in
+[stand.jl](stand.jl). At that tolerance, leaf 127 of the shade tree previously
+exhausted all 100 trials. It now converges on trial 8 on both CPU and Metal
+(`iter == 7` counts the rejected trials). Check convergence again when
+changing the weather or models.

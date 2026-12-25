@@ -16,11 +16,14 @@ function physiology(species)
     error("Unknown species $species")
 end
 
+# The templates and the convergence checks use the same solver settings.
+stand_energy() = Monteith(maxiter=100)
+
 function plant(species, leaves)
     photo, stomata = physiology(species)
     organs = Many(scale=:Leaf)
     template = CompositeModelTemplate((
-        ModelSpec(Monteith(maxiter=100); name=:energy_balance, on=organs),
+        ModelSpec(stand_energy(); name=:energy_balance, on=organs),
         ModelSpec(photo; name=:photosynthesis, on=organs),
         ModelSpec(stomata; name=:stomatal_conductance, on=organs),
     ))
