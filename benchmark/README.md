@@ -78,3 +78,41 @@ Each sample gets fresh mutable state and performs exactly one evaluation.
 Defaults are 20 samples with a one-second time budget per benchmark, after
 Julia's compilation warmup. Reported times and allocations are per entire
 case; divide by leaves × timesteps for a per-leaf, per-step value.
+
+## Find the GPU crossover for a mixed canopy
+
+Use a separate Kaimon session and project with Julia 1.12 or later, PlantBiophysics
+0.19, PlantMeteo 0.9, PlantSimEngine 0.16.1 and your GPU driver. Start in the
+repository root. For example, on a machine with CUDA.jl installed, run
+
+```julia
+import CUDA
+include("benchmark/gpu_crossover.jl")
+results = LeafCrossover.sweep(:CUDA)
+```
+
+On Apple silicon import `Metal` instead and pass `:Metal`. For a quick check,
+use `LeafCrossover.sweep(:Metal; sizes=(12, 3072), pairs=2)`. The driver is
+optional and specific to the machine. The benchmark does not install it.
+
+Each size has interleaved cacao, coffee and shade leaves. All use Monteith and
+Fvcb. The crops have different Medlyn parameters and the shade tree uses
+ConstantGs. Prescribed absorption removes the cost of light transport. See
+[the geometry example](../examples/agroforestry/README.md) for a separate
+experiment using ArchimedLight.
+
+Each pair compares the default scalar `run!` path with strict GPU execution
+over the same four hourly conditions, alternating which executor goes first.
+The timer covers `continue!`, data transfers, synchronization and publication
+of leaf states. It excludes setup, compilation warmup, counters and validation.
+A separate instrumented cycle checks three GPU batches per hour. The final
+cycle compares every Monteith output on every leaf against the CPU reference
+and checks absorbed light and energy closure.
+
+The CSV rows prefixed with `summary,` report median milliseconds per hour,
+the ratio of medians, the number of GPU wins, counters and maximum errors.
+A sustained win requires a faster GPU median and at least 75% of paired
+cycles won at that size and every larger size, with at least two qualifying
+sizes. The reported count applies to this scene and hardware. A batch-size
+threshold in `Auto` counts compatible targets, which may be a subset of the
+total leaf count.
