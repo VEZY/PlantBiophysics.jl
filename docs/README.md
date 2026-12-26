@@ -19,6 +19,12 @@ ENV["PLANTBIOPHYSICS_DOCS_BUILD_ONLY"] = "true"
 include("make.jl") # from the docs directory
 ```
 
+The [agroforestry example](../examples/agroforestry/README.md) provides
+the leaf data for the interactive canopy. The build checks the stored
+scenes and plots the paired CPU and GPU samples in
+`src/assets/agroforestry/timings.csv`. It does not rerun the light
+simulation or [GPU benchmarks](../benchmark/README.md#time-the-complete-agroforestry-scene).
+
 Serve `docs/build` with a local HTTP server to preview the site. For example,
 from the repository root:
 
