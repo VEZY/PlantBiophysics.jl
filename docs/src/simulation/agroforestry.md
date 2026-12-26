@@ -159,9 +159,10 @@ steps = filter(row -> row.scenario == "prescribed", samples)
 times = combine(groupby(steps, :leaves),
     :cpu_ms => median => :cpu_ms, :gpu_ms => median => :gpu_ms)
 
+ticks = times.leaves[1:2:end]
 fig = Figure(size=(760, 350))
 ax = Axis(fig[1, 1], xlabel="Leaves in the scene", ylabel="Time per simulated hour (ms)",
-    xscale=log10, yscale=log10, xticks=times.leaves[1:2:end])
+    xscale=log10, yscale=log10, xticks=(ticks, string.(ticks)))
 for (key, device, colour) in ((:cpu_ms, "CPU", "#155e58"), (:gpu_ms, "Metal", "#ad451c"))
     scatter!(ax, steps.leaves, steps[!, key], color=(colour, 0.25), markersize=6)
     scatterlines!(ax, times.leaves, times[!, key], color=colour, label=device)
