@@ -7,8 +7,8 @@ no field calibration.
 
 ## Run on a CPU
 
-Use Julia 1.12 or later. Open a Kaimon session with this directory as its
-project and working directory. Instantiate once, then run either scenario.
+Use Julia 1.12 or later with this directory as the active project and
+working directory. Instantiate once, then run both scenarios.
 
 ```julia
 using Pkg
@@ -27,10 +27,27 @@ checkout so it uses the same Monteith implementation as the package tests.
 Check `pkgdir(PlantBiophysics)` if you previously ran the example against a
 registered release.
 
-The example uses PlantSimEngine 0.16.1 and pins
-[ArchimedLight #75](https://github.com/VEZY/ArchimedLight.jl/pull/75)
-because the registered ArchimedLight 0.4.0 does not allow PlantSimEngine
-0.16. Only this project needs the pin.
+The example uses the registered ArchimedLight 0.4.1 and PlantSimEngine
+0.16.1 releases. ArchimedLight and the JSON exporter are dependencies of
+this example only.
+
+## Explore the two simulations
+
+Open the [interactive figure](../../docs/src/assets/agroforestry/index.html)
+locally in a browser. Keep its three companion files in the same directory.
+Switch between the two simulations while following a single crop leaf.
+The viewer runs offline using the checked CPU results.
+
+After changing a model, the weather or a crown, regenerate the data
+in a fresh Julia session from this directory.
+
+```julia
+include("export.jl")
+export_stand()
+```
+
+This runs both simulations and checks convergence, energy closure and crop
+geometry before writing `docs/src/assets/agroforestry/data.js`.
 
 ## What runs where
 
@@ -71,8 +88,9 @@ summarize_stand(plot, gpu)
 ```
 
 With NVIDIA hardware, import CUDA and select `:CUDA`. The driver is optional.
-This small scene illustrates coupling. Use the [separate benchmark](../../benchmark/README.md#find-the-gpu-crossover-for-a-mixed-canopy)
-to measure warm leaf performance with imposed light.
+[Time the complete scene](../../benchmark/README.md#time-the-complete-agroforestry-scene)
+to include the light calculation. Use the [leaf benchmark](../../benchmark/README.md#find-the-gpu-crossover-for-a-mixed-canopy)
+to measure warm leaf performance with prescribed light at larger sizes.
 
 ## Check the results
 
@@ -94,7 +112,7 @@ The assertion above separately checks numerical agreement. Inspect
 `results.differences` for the leaf ID, field and both values of any mismatch.
 
 With the Monteith correction in this checkout, all 2,880 comparisons on
-an Apple M3 passed at the portable GPU test tolerances, including the
+an Apple M3 Max passed at the portable GPU test tolerances, including the
 iteration counts. This covers 15 outputs per leaf across 144 leaves with the
 shade tree and 48 without it, at the default temperature tolerance of 0.01 °C.
 
@@ -103,3 +121,12 @@ For a stricter check, set `ΔT=0.001` in `stand_energy()` in
 exhausted all 100 trials. It now converges on trial 8 on both CPU and Metal
 (`iter == 7` counts the rejected trials). Check convergence again when
 changing the weather or models.
+
+With `ΔT=0.001`, both devices still meet the stopping criterion on every
+leaf. One leaf in the upper crown (132) stops one trial earlier on Metal.
+The remaining temperature corrections are −0.000326 °C on CPU and
++0.000998 °C on Metal. The two accepted temperatures differ by 0.001002 °C.
+At this tighter setting, `check_stand` reports four differences on leaf 132
+(`Tₗ`, `Ra_LW_f`, `H` and `iter`), so the parity assertion above fails.
+The temperature stopping rule limits the next correction in each solve.
+It cannot guarantee identical iteration counts across floating-point types.

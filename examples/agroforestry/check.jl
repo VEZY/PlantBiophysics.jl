@@ -40,13 +40,16 @@ function compare_device(reference, candidate)
     for leaf in reference.plot.leaves
         ref = final_state(reference.sim, leaf.id)
         got = final_state(candidate.sim, leaf.id)
-        @assert isapprox(ref.Tₗ, got.Tₗ; atol=energy.ΔT)
-        @assert isapprox(ref.A, got.A; rtol=2e-4, atol=3e-4)
         for name in keys(PlantSimEngine.outputs_(energy))
             a, b = getproperty(ref, name), getproperty(got, name)
             atol = name === :H ? 1e-3 : 3e-4
             @assert b == Float32(b)
             ok = name === :iter ? a == b : isapprox(a, b; atol, rtol=2e-4)
+            # Keep both temperature criteria and report the leaf even when
+            # two converged solves stop on different trials.
+            if name === :Tₗ
+                ok &= isapprox(a, b; atol=energy.ΔT)
+            end
             ok || push!(differences, (; leaf=leaf.id, name, cpu=a, gpu=b))
         end
     end
@@ -66,9 +69,9 @@ function check_stand(; driver=nothing)
         check_pair(gpu_shaded, gpu_open)
         differences = (; shaded=compare_device(shaded, gpu_shaded),
             open_sky=compare_device(open_sky, gpu_open))
-        # Preserve every difference from the portable suite's stricter criteria.
+        # Report every difference before the caller asserts numerical parity.
         if !all(isempty, differences)
-            @warn "CPU and GPU differ at the portable test tolerances" differences
+            @warn "CPU and GPU differ at the comparison tolerances" differences
         end
         @show gpu_shaded.batches gpu_open.batches
     end

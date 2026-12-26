@@ -40,7 +40,9 @@ provides simple canopy light-interception models.
 The models run together through PlantSimEngine and can be applied to one
 leaf, several organs, or a whole plant. For a canopy with many leaves, you
 can [run the leaf energy balance on a GPU](simulation/several_objects_simulation.md#Run-the-same-leaves-on-a-GPU)
-with the same model declarations.
+with the same model declarations. In the [interactive agroforestry example](simulation/agroforestry.md),
+select a cacao or coffee leaf and see how a shade tree changes its light,
+photosynthesis and temperature. Compare CPU and GPU timings for the same scene.
 
 If you are new to the package, the [Design page](concepts/package_design.md)
 introduces processes, models, parameters, and simulation inputs.

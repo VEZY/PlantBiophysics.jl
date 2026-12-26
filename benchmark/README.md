@@ -79,6 +79,40 @@ Defaults are 20 samples with a one-second time budget per benchmark, after
 Julia's compilation warmup. Reported times and allocations are per entire
 case; divide by leaves × timesteps for a per-leaf, per-step value.
 
+## Time the complete agroforestry scene
+
+Use the [agroforestry project](../examples/agroforestry/README.md) as the
+active project and working directory. Install the GPU driver for your
+machine in that environment. In a fresh Julia session on Apple silicon, run
+
+```julia
+import Metal
+include("../../benchmark/agroforestry.jl")
+scenes = AgroforestryBenchmark.compare(:Metal)
+scenes.shaded.cpu_samples_ms
+scenes.shaded.gpu_samples_ms
+```
+
+For NVIDIA use `import CUDA` and `:CUDA`. The two executors use the same
+geometry, weather, optical properties and species templates. The CPU
+always computes the light distribution. The GPU executes the coupled
+leaf models. The script first checks batch counts and numerical agreement.
+
+Each timed call constructs a new scene and runs one hour, including
+ArchimedLight, model preparation and publication of leaf states. Validation,
+compilation warmup and calculation of crown means are outside the timer.
+The result includes the medians, individual samples and GPU wins in 16
+alternating pairs for 48 leaves in open sky and 144 with the shade tree.
+Both benchmarks compare the default Float64 CPU computations with the
+portable Float32 GPU kernels. Run on an idle machine when possible.
+
+To measure only the leaf computations in the same environment, run
+
+```julia
+include("../../benchmark/gpu_crossover.jl")
+results = LeafCrossover.sweep(:Metal)
+```
+
 ## Find the GPU crossover for a mixed canopy
 
 Use a separate Kaimon session and project with Julia 1.12 or later, PlantBiophysics

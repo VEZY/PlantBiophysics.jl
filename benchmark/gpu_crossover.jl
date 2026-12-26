@@ -21,13 +21,13 @@ function check_cycle!(cpu, gpu, n)
             got = final_state(gpu, i)
             check_leaf(NamedTuple{OUTPUTS}(ref), NamedTuple{OUTPUTS}(got), i, t)
             for s in (ref, got)
+                closure = max(closure, abs(s.Rn - s.H - s.λE))
                 @assert isapprox(s.Ra_SW_f, (0.8 + 0.2 * 1.1) * PAR[t]; rtol=3eps(Float32))
                 @assert isapprox(s.aPPFD, 0.8 * PAR[t] * PlantMeteo.Constants().J_to_umol;
                     rtol=3eps(Float32))
             end
             max_A = max(max_A, abs(ref.A - got.A))
             max_H = max(max_H, abs(ref.H - got.H))
-            closure = max(closure, abs(got.Rn - got.H - got.λE))
         end
     end
     @assert closure <= 1e-4

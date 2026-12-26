@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Explore [cacao and coffee under a shade tree](examples/agroforestry/README.md)
+  in an interactive figure. Reproduce the two scenes with ArchimedLight and
+  compare CPU and GPU timings for the full scene and for larger leaf batches.
 - Dampen persistent oscillations in Monteith on CPU and GPU. The convergence
   test still checks the full temperature correction against `ΔT`. On exhaustion
   (`iter == maxiter`), the reported temperature now matches the last evaluated

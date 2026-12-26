@@ -70,6 +70,8 @@ The [agroforestry example](examples/agroforestry/README.md) compares cacao and
 coffee with and without a shade tree. One ArchimedLight application supplies
 light to all leaves in the scene. The plant templates select photosynthesis
 and stomatal conductance separately for each species.
+[Explore the interactive canopy and compare CPU and GPU timings](https://vezy.github.io/PlantBiophysics.jl/dev/simulation/agroforestry.html)
+or [run the benchmarks locally](benchmark/README.md#time-the-complete-agroforestry-scene).
 
 ## Development
 
