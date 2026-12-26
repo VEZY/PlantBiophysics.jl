@@ -8,7 +8,7 @@ Monteith and Unsworth (2013)
 - `aₛᵥ = 1`: number of faces of the object that exchange latent heat fluxes (hypostomatous => 1)
 - `ε = 0.955`: emissivity of the object
 - `maxiter = 10`: maximal number of iterations allowed to close the energy balance
-- `ΔT = 0.01` (°C): maximum difference in object temperature between two iterations to consider convergence
+- `ΔT = 0.01` (°C): maximum absolute temperature correction before damping
 
 # Examples
 
@@ -129,6 +129,14 @@ the same temperature than the leaf, or less than 1 if it is partly shaded.
 
 # Notes
 
+Near air temperature, free convection can make successive temperature corrections
+alternate and decay slowly. From the fifth trial, a sign change halves the step
+fraction (down to 1/64) if the correction retains at least half the previous
+magnitude and a quarter of the one before that. This avoids damping a lone
+rebound after a rapid decrease. The convergence test uses the full correction. `iter` counts rejected
+trials. If it reaches `maxiter`, the reported fluxes and temperature describe
+the last evaluated trial and convergence was not achieved.
+
 If you want the algorithm to print a message whenever it does not reach convergence, use the
 debugging mode by executing this in the REPL: `ENV["JULIA_DEBUG"] = PlantBiophysics`.
 
@@ -175,15 +183,16 @@ function PlantSimEngine.run!(model::Monteith, status, environment, constants=Pla
 
     # Initialisations
     status.Tₗ = environment.T - _literal(environment.T, 0.2)
-    Tₗ_new = zero(environment.T)
+    vapor_pressure = _leaf_esat(context, environment.T) * environment.Rh
+    forced = gbₕ_forced(environment.Wind, status.d)
     status.Cₛ = environment.Cₐ
-    status.Dₗ = _leaf_esat(context, status.Tₗ) - _leaf_esat(context, environment.T) * environment.Rh
-    γˢ = Rbₕ = Δ = zero(environment.T)
+    status.Dₗ = _leaf_esat(context, status.Tₗ) - vapor_pressure
+    γˢ = Rbₕ = zero(environment.T)
     status.Rn = status.Ra_SW_f
     photo = PlantSimEngine.call_model(context, :photosynthesis)
     iter = zero(model.maxiter)
-    # ?NB: We use iter = 0 and not 1 to get the right number of iterations at the end
-    # of the for loop, because we use iter += one(iter) at the end (so it increments once again)
+    previous_step = older_step = zero(status.Tₗ)
+    fraction = _literal(environment.T, 1.0)
 
     # Iterative resolution of the energy balance
     for i in one(model.maxiter):model.maxiter
@@ -191,8 +200,7 @@ function PlantSimEngine.run!(model::Monteith, status, environment, constants=Pla
         # FvcbIter needs the boundary conductance for the *current* trial,
         # including the first one. It cannot read a previous step's Gbc.
         # Leaf boundary conductance for heat (m s-1), one sided:
-        status.Gbₕ = gbₕ_free(environment.T, status.Tₗ, status.d, constants.Dₕ₀) +
-                     gbₕ_forced(environment.Wind, status.d)
+        status.Gbₕ = gbₕ_free(environment.T, status.Tₗ, status.d, constants.Dₕ₀) + forced
         # NB, in MAESPA we use Rni so we add the radiation conductance also (not here)
 
         # Leaf boundary resistance for heat (s m-1):
@@ -254,16 +262,23 @@ function PlantSimEngine.run!(model::Monteith, status, environment, constants=Pla
         Tₗ_new = environment.T + (status.Rn - status.λE) /
                            (environment.ρ * constants.Cₚ * (model.aₛₕ / Rbₕ))
 
-        if abs(Tₗ_new - status.Tₗ) <= model.ΔT
-            break
-        end
+        step = Tₗ_new - status.Tₗ
+        abs(step) <= model.ΔT && break
+        iter = i
+        # Do not publish an unevaluated temperature alongside the last trial's fluxes.
+        i == model.maxiter && break
 
-        status.Tₗ = Tₗ_new
+        # Free convection varies as |Tₗ - Tair|^(1/4). Let the initial gas-exchange
+        # trials settle, then damp alternating corrections that contract too slowly.
+        if i >= 5 && (step < zero(step)) != (previous_step < zero(previous_step)) &&
+                abs(step) >= abs(previous_step) / 2 && abs(step) >= abs(older_step) / 4
+            fraction = max(fraction / 2, _literal(fraction, 1 / 64))
+        end
+        older_step, previous_step = previous_step, step
+        status.Tₗ = isone(fraction) ? Tₗ_new : status.Tₗ + fraction * step
 
         # Vapour pressure difference between the surface and the saturation vapour pressure:
-        status.Dₗ = _leaf_esat(context, status.Tₗ) - _leaf_esat(context, environment.T) * environment.Rh
-
-        iter += one(iter)
+        status.Dₗ = _leaf_esat(context, status.Tₗ) - vapor_pressure
     end
 
     status.H = sensible_heat(status.Rn, environment.VPD, γˢ, Rbₕ, environment.Δ, environment.ρ,

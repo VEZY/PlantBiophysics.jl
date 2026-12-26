@@ -113,3 +113,37 @@ end;
 
 
 # Add tests for several components and/or several meteo time-steps (Weather)
+
+include("monteith-cases.jl")
+
+@testset "Monteith near air temperature" begin
+    for (photo, law, width, photons, root, energy) in low_wind_cases()
+        scene, weather = low_wind_leaf(energy, photo, law, width, photons)
+        check_low_wind(final_state(run!(scene), 1), energy, weather, root)
+    end
+
+    # Nearby light levels led to a sustained oscillation even after 100 trials.
+    photo, law = first(low_wind_cases())
+    scene, weather = low_wind_leaf(Monteith(), photo, law, 0.12, 220.0)
+    @test final_state(run!(scene), 1).iter < Monteith().maxiter
+
+    # A single rebound after a rapid drop must not slow a warm leaf.
+    warm = Atmosphere(T=24.28354, Rh=0.591723, P=101.3, Cₐ=420.0,
+        Wind=0.128918, duration=Hour(1))
+    inputs = Status(aPPFD=1094.86, Ra_SW_f=420.514, sky_fraction=0.39685, d=0.123406)
+    energy = Monteith(ΔT=1e-4)
+    warm_leaf = CompositeModel(energy, photo, law; status=inputs, environment=warm)
+    run!(warm_leaf)
+    @test leaf_status(warm_leaf).iter < energy.maxiter
+
+    # If we exhaust the budget, publish the fluxes at the reported temperature.
+    short = Monteith(maxiter=1)
+    scene, weather = low_wind_leaf(short, photo, law, 0.12, 225.0)
+    s = final_state(run!(scene), 1)
+    @test s.iter == short.maxiter
+    @test s.Tₗ ≈ weather.T - 0.2
+    @test s.Gbₕ ≈ PlantBiophysics.gbₕ_free(weather.T, s.Tₗ, 0.12) +
+                   PlantBiophysics.gbₕ_forced(weather.Wind, 0.12)
+    @test s.Ra_LW_f ≈ net_longwave_radiation(s.Tₗ, weather.T, short.ε, weather.ε, 0.435274)
+    @test s.Dₗ ≈ PlantMeteo.e_sat(s.Tₗ) - PlantMeteo.e_sat(weather.T) * weather.Rh
+end

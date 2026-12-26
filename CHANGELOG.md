@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Dampen persistent oscillations in Monteith on CPU and GPU. The convergence
+  test still checks the full temperature correction against `ΔT`. On exhaustion
+  (`iter == maxiter`), the reported temperature now matches the last evaluated
+  fluxes. The default tolerance and iteration budget are unchanged.
+
 ## 0.19.0
 
 ### Migration for custom stomatal models
