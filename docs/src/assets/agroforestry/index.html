@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shade over cacao and coffee · PlantBiophysics.jl</title>
+  <link rel="stylesheet" href="viewer.css">
+  <script defer src="data.js"></script>
+  <script defer src="viewer.js"></script>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Cacao &amp; coffee</h1>
+    <span>
+      <svg aria-hidden="true" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="5"/>
+        <path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/>
+      </svg>
+      Simulated noon
+    </span>
+  </header>
+  <p id="unavailable">This interactive figure needs JavaScript and the accompanying leaf data.</p>
+  <div id="explorer" hidden>
+    <div class="controls">
+      <div id="scenario" role="group" aria-label="Simulation">
+        <button data-shade="true" aria-pressed="true">With shade tree</button>
+        <button data-shade="false" aria-pressed="false">Open sky</button>
+      </div>
+      <div id="metrics" role="group" aria-label="Quantity to compare">
+        <button data-metric="aPPFD" aria-pressed="true">Light</button>
+        <button data-metric="A" aria-pressed="false">Photosynthesis</button>
+        <button data-metric="Tleaf" aria-pressed="false">Temperature</button>
+      </div>
+    </div>
+
+    <div class="layout">
+      <section id="scene" aria-label="Canopy and viewing angle">
+        <div class="toolbar">
+          <span id="badge"></span>
+          <button id="focus" aria-pressed="false" title="Hide the upper crown while keeping its effect on the crops">Focus on crops</button>
+          <button id="overview" aria-label="Reset camera" title="Reset camera">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M3 11a9 9 0 1 1 2.64 7.36M3 4v7h7"/>
+            </svg>
+          </button>
+        </div>
+        <div class="canvas">
+          <svg id="view" role="img" aria-label="Leaf polygons in three dimensions. Use the camera sliders and leaf selector to explore the scene."></svg>
+          <div id="tooltip" hidden></div>
+        </div>
+        <div id="selection" aria-live="polite"></div>
+        <div class="legend">
+          <div><strong id="variable"></strong><span id="unit"></span></div>
+          <div id="bar"></div>
+          <div id="ticks"></div>
+        </div>
+        <div class="camera">
+          <div>
+            <label for="az">Azimuth <output id="heading" for="az"></output></label>
+            <input id="az" type="range" min="0" max="360" value="12">
+          </div>
+          <div>
+            <label for="el">Elevation <output id="elevation" for="el"></output></label>
+            <input id="el" type="range" min="0" max="90" value="24">
+          </div>
+        </div>
+        <p class="hint">Drag to rotate. Select a leaf to inspect its values.</p>
+      </section>
+
+      <section class="summary" aria-label="Area-weighted crop means">
+        <div class="heading">
+          <h2>Crop mean</h2>
+          <span id="cropCount"></span>
+        </div>
+        <div aria-live="polite" aria-atomic="true">
+          <p id="active"></p>
+          <div class="headline"><strong id="mean"></strong><span id="meanUnit"></span></div>
+        </div>
+        <table aria-label="Area-weighted means and the effect of adding the shade tree">
+          <thead>
+            <tr>
+              <th scope="col">Crop</th><th scope="col">Open sky</th>
+              <th scope="col">With tree</th><th scope="col">Change</th>
+            </tr>
+          </thead>
+          <tbody id="comparison"></tbody>
+        </table>
+        <p>Means use crop leaf area as weights. Change shows the effect of adding the tree relative to open sky.</p>
+      </section>
+
+      <section class="leaf" aria-labelledby="organ">
+        <div class="heading"><h2 id="organ">Selected leaf</h2><span id="surface"></span></div>
+        <div class="navigator">
+          <button id="prev" aria-label="Previous leaf">‹</button>
+          <select id="target" aria-label="Choose a leaf"></select>
+          <button id="next" aria-label="Next leaf">›</button>
+        </div>
+        <dl id="leafReadings"></dl>
+        <p id="leafDiff"></p>
+      </section>
+    </div>
+
+    <details>
+      <summary>How to read the scene</summary>
+      <p>The two simulations use the same weather and crop leaves. Each colour scale spans both scenes.
+        The camera moves independently of the sun. Focusing on the crops hides the upper crown while preserving the shade it casts.</p>
+      <p>ArchimedLight computes light interception and scattering on the leaf polygons.
+        The stems and ground grid are visual guides. PlantSimEngine passes the results to the coupled
+        PlantBiophysics models for each leaf. Cacao and coffee use FvCB with Medlyn.
+        The shade tree uses Johnson–Berry with Tuzet and cuticular conductance.</p>
+      <p>Light measures absorbed photosynthetic photon flux density (aPPFD). Net assimilation measures CO₂ uptake.
+        Heat fluxes are per unit leaf area. These synthetic crowns and parameters illustrate a model experiment.
+        Field yields cannot be inferred from this single hour.</p>
+    </details>
+  </div>
+</main>
+</body>
+</html>

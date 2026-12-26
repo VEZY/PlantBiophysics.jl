@@ -32,6 +32,7 @@ home = (
     actions=[
         (text="Run a leaf simulation", link="getting_started/get_started.html", theme="brand"),
         (text="Fit model parameters", link="getting_started/first_fit.html", theme="alt"),
+        (text="Explore a shaded canopy", link="simulation/agroforestry.html", theme="alt"),
     ],
     features=[
         (
@@ -100,6 +101,7 @@ documentation = makedocs(;
             "Several objects" => "simulation/several_objects_simulation.md",
             "Whole-plant simulation" => "simulation/mtg_simulation.md",
             "Coupling light and physiology" => "simulation/light_coupling.md",
+            "Agroforestry on CPU and GPU" => "simulation/agroforestry.md",
         ],
         "Tutorial: Uncertainty propagation" => "simulation/uncertainty_propagation.md",
         "Extending PlantBiophysics" => [

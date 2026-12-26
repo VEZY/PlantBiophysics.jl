@@ -131,8 +131,40 @@ function _pb_write_redirect(build_dir, page, canonical_root)
     return nothing
 end
 
+# Check the offline figure without adding ArchimedLight or a GPU driver to docs.
+function _pb_check_agroforestry(build_dir, html)
+    occursin(r"<iframe\b[^>]*src=\"assets/agroforestry/index.html\"", html) ||
+        error("Missing interactive agroforestry figure")
+    directory = joinpath(build_dir, "assets", "agroforestry")
+    frame = read(joinpath(directory, "index.html"), String)
+    for file in ("viewer.css", "viewer.js", "data.js")
+        occursin("\"$file\"", frame) && isfile(joinpath(directory, file)) ||
+            error("Missing agroforestry asset $file")
+    end
+
+    data = read(joinpath(directory, "data.js"), String)
+    payload = match(r"window\.agroforestryLeaves = (\[.*\]);\s*$"s, data)
+    isnothing(payload) && error("Missing leaf data in agroforestry figure")
+    rows = Bonito.JSON.parse(payload.captures[1])
+    leaves(shade) = Dict(r["id"] => r for r in rows if r["shade"] == shade)
+    shaded, exposed = leaves(true), leaves(false)
+    length(rows) == 192 && length(shaded) == 144 && length(exposed) == 48 ||
+        error("Expected 144 shaded-scene leaves and 48 open-sky leaves")
+    for row in rows
+        all(k -> isfinite(row[k]), ("area", "aPPFD", "A", "Tleaf", "H", "LE", "sky")) ||
+            error("Invalid agroforestry leaf data")
+    end
+    for (id, crop) in exposed
+        all(k -> crop[k] == shaded[id][k], ("species", "outline")) ||
+            error("Geometry of crop leaf $id changed between scenarios")
+    end
+end
+
 function check_static_export(build_dir=joinpath(@__DIR__, "build"); pages=_pb_export_pages())
     html_pages = Dict(page => read(joinpath(build_dir, page), String) for page in pages)
+    if haskey(html_pages, "simulation/agroforestry.html")
+        _pb_check_agroforestry(build_dir, html_pages["simulation/agroforestry.html"])
+    end
     anchors = Dict(page => Set(_pb_unescape(m.captures[1]) for m in
         eachmatch(r"\bid=\"([^\"]+)\"", html)) for (page, html) in html_pages)
     binary_files = Set{String}()

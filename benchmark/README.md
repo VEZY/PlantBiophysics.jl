@@ -78,3 +78,76 @@ Each sample gets fresh mutable state and performs exactly one evaluation.
 Defaults are 20 samples with a one-second time budget per benchmark, after
 Julia's compilation warmup. Reported times and allocations are per entire
 case; divide by leaves × timesteps for a per-leaf, per-step value.
+
+## Time the complete agroforestry scene
+
+Use the [agroforestry project](../examples/agroforestry/README.md) as the
+active project and working directory. Install the GPU driver for your
+machine in that environment. In a fresh Julia session on Apple silicon, run
+
+```julia
+import Metal
+include("../../benchmark/agroforestry.jl")
+scenes = AgroforestryBenchmark.compare(:Metal)
+scenes.shaded.cpu_samples_ms
+scenes.shaded.gpu_samples_ms
+```
+
+For NVIDIA use `import CUDA` and `:CUDA`. The two executors use the same
+geometry, weather, optical properties and species templates. The CPU
+always computes the light distribution. The GPU executes the coupled
+leaf models. The script first checks batch counts and numerical agreement.
+
+Each timed call constructs a new scene and runs one hour, including
+ArchimedLight, model preparation and publication of leaf states. Validation,
+compilation warmup and calculation of crown means are outside the timer.
+The result includes the medians, individual samples and GPU wins in 16
+alternating pairs for 48 leaves in open sky and 144 with the shade tree.
+Both benchmarks compare the default Float64 CPU computations with the
+portable Float32 GPU kernels. Run on an idle machine when possible.
+
+To measure only the leaf computations in the same environment, run
+
+```julia
+include("../../benchmark/gpu_crossover.jl")
+results = LeafCrossover.sweep(:Metal)
+```
+
+## Find the GPU crossover for a mixed canopy
+
+Use a separate Kaimon session and project with Julia 1.12 or later, PlantBiophysics
+0.19, PlantMeteo 0.9, PlantSimEngine 0.16.1 and your GPU driver. Start in the
+repository root. For example, on a machine with CUDA.jl installed, run
+
+```julia
+import CUDA
+include("benchmark/gpu_crossover.jl")
+results = LeafCrossover.sweep(:CUDA)
+```
+
+On Apple silicon import `Metal` instead and pass `:Metal`. For a quick check,
+use `LeafCrossover.sweep(:Metal; sizes=(12, 3072), pairs=2)`. The driver is
+optional and specific to the machine. The benchmark does not install it.
+
+Each size has interleaved cacao, coffee and shade leaves. All use Monteith and
+Fvcb. The crops have different Medlyn parameters and the shade tree uses
+ConstantGs. Prescribed absorption removes the cost of light transport. See
+[the geometry example](../examples/agroforestry/README.md) for a separate
+experiment using ArchimedLight.
+
+Each pair compares the default scalar `run!` path with strict GPU execution
+over the same four hourly conditions, alternating which executor goes first.
+The timer covers `continue!`, data transfers, synchronization and publication
+of leaf states. It excludes setup, compilation warmup, counters and validation.
+A separate instrumented cycle checks three GPU batches per hour. The final
+cycle verifies convergence on both devices, compares every Monteith output
+on every leaf against the CPU reference and checks absorbed light and
+energy closure.
+
+The CSV rows prefixed with `summary,` report median milliseconds per hour,
+the ratio of medians, the number of GPU wins, counters and maximum errors.
+A sustained win requires a faster GPU median and at least 75% of paired
+cycles won at that size and every larger size, with at least two qualifying
+sizes. The reported count applies to this scene and hardware. A batch-size
+threshold in `Auto` counts compatible targets, which may be a subset of the
+total leaf count.

@@ -128,3 +128,20 @@ html.dark .VPNav .title img {
     display: none;
   }
 }
+
+.pb-canopy {
+  container-type: inline-size;
+}
+
+.pb-canopy iframe {
+  display: block;
+  width: 100%;
+  height: 820px;
+  border: 0;
+}
+
+@container (max-width: 679px) {
+  .pb-canopy iframe {
+    height: 1460px;
+  }
+}

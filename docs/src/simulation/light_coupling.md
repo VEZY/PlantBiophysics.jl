@@ -153,9 +153,11 @@ organ-level irradiance by canopy LAI would apply the wrong area conversion.
 
 ## Couple 3D light directly to physiology
 
-Use **[ArchimedLight.jl](https://vezy.github.io/ArchimedLight.jl/stable/) 0.2.0 or later** for this example, together with `PlantGeom`, `GeometryBasics`,
-`MultiScaleTreeGraph`, and `DataFrames`. The code below is self-contained:
-it creates two rectangular leaves, places one above the other, and calculates
+For PlantSimEngine 0.16, use
+[ArchimedLight.jl](https://vezy.github.io/ArchimedLight.jl/stable/) 0.4.1
+or later with `PlantGeom`, `GeometryBasics`, `MultiScaleTreeGraph` and
+`DataFrames`. The example creates two rectangular leaves, places one
+above the other and calculates
 light interception, leaf temperature, photosynthesis, and stomatal conductance.
 No plant file is needed. Run the blocks in order.
 
@@ -292,6 +294,10 @@ With these settings, the results are approximately:
 |:--|--:|--:|--:|--:|--:|--:|--:|
 | Lower, shaded | 150 | 68.8 | -68.1 | 136.9 | 23.65 | 10.0 | 0.392 |
 | Upper, exposed | 1165 | 493.0 | 99.8 | 393.1 | 26.96 | 34.9 | 1.115 |
+
+To use one light calculation across several species, try the
+[interactive cacao and coffee example](agroforestry.md). It couples three
+plant templates in a single scene and compares CPU and GPU execution.
 
 For larger scenes and alternative output schemas, see the
 [ArchimedLight PlantSimEngine coupling guide](https://vezy.github.io/ArchimedLight.jl/stable/plantsimengine/).
