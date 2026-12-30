@@ -1,14 +1,23 @@
 # Changelog
 
-## Unreleased
+## 0.19.1
+
+### Monteith leaf energy balance
+
+- On CPU and GPU, `Monteith` now damps persistent oscillations in leaf
+  temperature that can occur in light winds. It still tests the full
+  temperature correction against `ΔT` before damping. The default tolerance
+  (0.01 °C) and iteration limit (10) are unchanged.
+- When `iter == maxiter`, the solver now reports the leaf temperature at
+  which it evaluated the final fluxes. The energy balance did not converge.
+  If earlier runs reached this limit, rerun those cases and check `iter`
+  before interpreting the results. Leaf temperatures and fluxes can change.
+
+### Agroforestry example
 
 - Explore [cacao and coffee under a shade tree](examples/agroforestry/README.md)
   in an interactive figure. Reproduce the two scenes with ArchimedLight and
   compare CPU and GPU timings for the full scene and for larger leaf batches.
-- Dampen persistent oscillations in Monteith on CPU and GPU. The convergence
-  test still checks the full temperature correction against `ΔT`. On exhaustion
-  (`iter == maxiter`), the reported temperature now matches the last evaluated
-  fluxes. The default tolerance and iteration budget are unchanged.
 
 ## 0.19.0
 
