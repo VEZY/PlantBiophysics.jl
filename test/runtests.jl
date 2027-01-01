@@ -50,6 +50,7 @@ leaf_status(scene) = only(model_objects(scene)).status
     @testset "Photosynthesis" begin
         include("test-fvcb.jl")
         include("test-c4.jl")
+        include("test-cam.jl")
     end
 
     @testset "Light interception" begin

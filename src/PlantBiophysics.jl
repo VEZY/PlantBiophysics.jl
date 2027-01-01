@@ -54,6 +54,7 @@ include("processes/photosynthesis/FvCB.jl")
 include("processes/photosynthesis/FvCBIter.jl")
 include("processes/photosynthesis/FvCBRaw.jl")
 include("processes/photosynthesis/C4.jl")
+include("processes/photosynthesis/CAM.jl")
 include("processes/photosynthesis/temperature-dependence.jl")
 include("processes/photosynthesis/FvCBTransport.jl")
 
@@ -127,6 +128,7 @@ export Fvcb # Parameters for the coupled Farquhar et al. (1980) model
 export FvcbIter # To update...
 export FvcbRaw # Parameters for the original Farquhar et al. (1980) model
 export C4Raw, C4
+export AbstractCam_Carbon_BalanceModel, CAMCarbonBalance
 export FvcbMarquez, FvcbRectangularMarquez, JohnsonBerry, JohnsonBerryThermal, CuticularConductance
 
 # Conductances
