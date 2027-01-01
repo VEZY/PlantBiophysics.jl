@@ -84,6 +84,7 @@ documentation = makedocs(;
         "Variables" => "variables.md",
         "Models" => [
             "Photosynthesis" => "models/photosynthesis.md",
+            "C4 photosynthesis" => "models/c4.md",
             "Cuticular and electron transport" => "models/transport_photosynthesis.md",
             "Stomatal conductance" => "models/gs.md",
             "Energy balance" => "models/energy_balance.md",

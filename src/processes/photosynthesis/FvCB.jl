@@ -121,11 +121,14 @@ function PlantSimEngine.inputs_(::Fvcb)
     )
 end
 
-PlantSimEngine.variable_contracts_(::Fvcb) = (
+# A coupled model shares the ports of Monteith and the stomatal provider.
+# Keep one interface for alternative biochemical models on this graph.
+const COUPLED_LEAF_CONTRACTS = (
     aPPFD=LEAF_PAR_PHOTON_FLUX_CONTRACT,
     Gₛ=STOMATAL_CO2_CONDUCTANCE_CONTRACT,
     Gₗw=LEAF_WATER_CONDUCTANCE_CONTRACT,
 )
+PlantSimEngine.variable_contracts_(::Fvcb) = COUPLED_LEAF_CONTRACTS
 
 function PlantSimEngine.outputs_(::Fvcb)
     (A=-Inf, Gₛ=-Inf, Gₗw=-Inf, Cᵢ=-Inf)
