@@ -52,7 +52,7 @@ scene = CompositeModel(
     Fvcb(),
     Medlyn(0.03, 12.0);
     status=Status(
-        Ra_SW_f=13.747,
+        Ra_SW_f=480.0,
         sky_fraction=1.0,
         aPPFD=1500.0,
         d=0.03,

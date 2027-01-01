@@ -53,7 +53,7 @@ end
 
 function _leaf_constants(c)
     return (J_to_umol=_leaf_float(c.J_to_umol), R=_leaf_float(c.R), K₀=_leaf_float(c.K₀), σ=_leaf_float(c.σ),
-        Dₕ₀=_leaf_float(c.Dₕ₀), Cₚ=_leaf_float(c.Cₚ),
+        Dₕ₀=_leaf_float(c.Dₕ₀), Cₚ=_leaf_float(c.Cₚ), Mₕ₂ₒ=_leaf_float(c.Mₕ₂ₒ),
         Gbₕ_to_Gbₕ₂ₒ=_leaf_float(c.Gbₕ_to_Gbₕ₂ₒ),
         Gbc_to_Gbₕ=_leaf_float(c.Gbc_to_Gbₕ), Gsc_to_Gsw=_leaf_float(c.Gsc_to_Gsw))
 end
@@ -97,6 +97,21 @@ _leaf_model(m::PB.ConstantA{<:LeafFloat}) = PB.ConstantA(_leaf_float(m.A))
 # Only assimilation is computed. Monteith needs prescribed conductance
 # for these pairings, so preserve the scalar energy-only contract.
 _leaf_inputs(::Union{PB.ConstantA,PB.FvcbRaw}, s) = nothing
+
+# Carry each organ's accepted temperature and film across launches.
+_leaf_model(m::PB.SurfaceEnergy{<:LeafFloat}) = PB.SurfaceEnergy(_float_fields(m)...)
+_leaf_inputs(::PB.SurfaceEnergy, s) =
+    _project_fields(s, (:Ra_SW_f, :Ri_LW_f, :Gbₕ, :water_input, :surface_water, :organ_temperature_C))
+function _sample_model(::PB.SurfaceEnergy, env)
+    sample = _project_fields(env, (:T, :e, :ρ, :λ))
+    isnothing(sample) && return nothing
+    return (; sample..., duration=_leaf_float(PM.positive_duration_seconds(env.duration)))
+end
+PB._surface_seconds(env, ::PSE.KernelContext) = env.duration
+function PB._surface_failure(s, ::PSE.KernelContext, residual)
+    s.Rn = NaN32
+    return nothing
+end
 
 function _leaf_model(m::PB.CuticularConductance{M,<:LeafFloat}) where {M}
     inner = _leaf_model(m.stomata)

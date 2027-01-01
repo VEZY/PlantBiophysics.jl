@@ -69,6 +69,8 @@ include("processes/conductances/boundary/gb.jl")
 include("processes/energy/longwave_energy.jl")
 # include("processes/energy/Missing.jl")
 include("processes/energy/Monteith.jl")
+include("processes/energy/SurfaceEnergy.jl")
+include("processes/energy/SteadyLeafEnergy.jl")
 
 # Whole-plant water balance and organ maintenance respiration
 include("processes/hydraulics/steady_hydraulics.jl")
@@ -108,6 +110,7 @@ export GroundToMeanLeafPPFD, GroundToMeanLeafShortwave
 
 # Energy balance
 export AbstractEnergy_BalanceModel
+export SurfaceEnergy, SteadyLeafEnergy
 export black_body
 export grey_body
 export net_longwave_radiation

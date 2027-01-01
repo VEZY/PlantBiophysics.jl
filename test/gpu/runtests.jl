@@ -88,5 +88,6 @@ include("light.jl")
 include("iterative.jl")
 include("physiology.jl")
 include("gas_exchange.jl")
+include("surface.jl")
 
 end

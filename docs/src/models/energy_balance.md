@@ -10,6 +10,11 @@ PlantBiophysics provides [`Monteith`](@ref), following Monteith and Unsworth
 with photosynthesis and stomatal conductance to calculate the leaf's carbon,
 water, and energy exchanges together.
 
+For a leaf with prescribed conductances, use the
+[nonlinear steady balance](steady_leaf_energy.md). For fruit, bark or a
+sensor, the [surface balance](surface_energy.md) tracks deposited water,
+evaporation, dew and optional heat storage independently of stomata.
+
 ## [Run a coupled leaf simulation](@id exemple_monteith)
 
 Choose one model for each process and provide the weather, absorbed light,
@@ -26,7 +31,7 @@ scene = CompositeModel(
     Fvcb(),
     Medlyn(g0=0.03, g1=12.0);
     status=Status(
-        Ra_SW_f=13.747,
+        Ra_SW_f=480.0,
         sky_fraction=1.0,
         aPPFD=1500.0,
         d=0.03,

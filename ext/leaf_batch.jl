@@ -6,7 +6,7 @@ const Transport = Union{PB.FvcbMarquez,PB.FvcbRectangularMarquez,
 const Photosynthesis = Union{PB.Fvcb,PB.FvcbIter,PB.FvcbRaw,PB.ConstantA,PB.ConstantAGs,Transport}
 const Radiation = Union{PB.Beer,PB.BeerShortwave,PB.ConstantAbsorption,
     PB.GroundToMeanLeafPPFD,PB.GroundToMeanLeafShortwave}
-const DeviceProcess = Union{PB.Monteith,Photosynthesis,Stomata,Radiation,PB.Q10MaintenanceRespiration}
+const DeviceProcess = Union{PB.Monteith,Photosynthesis,Stomata,Radiation,PB.Q10MaintenanceRespiration,PB.SurfaceEnergy}
 
 _sample_model(m, env) = _project_fields(env, keys(PSE.environment_inputs_(m)))
 function _sample_model(m::PB.Monteith, env)

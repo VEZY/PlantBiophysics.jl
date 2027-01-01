@@ -6,10 +6,9 @@ meaning that it computes the net radiation, the sensible heat flux, and the
 latent heat flux if necessary. It can be coupled with a photosynthesis 
 model in the case of plants leaves.
 
-At the moment, two models are implemented in the package:
-
-- `Monteith`: the model found in Monteith and Unsworth (2013)
-- `Missing`: if no computation of the energy balance is needed
+- `Monteith` couples leaf energy balance to photosynthesis and stomata.
+- `SteadyLeafEnergy` solves the nonlinear balance at prescribed conductances.
+- `SurfaceEnergy` tracks liquid water and heat on a non-transpiring organ.
 
 # Note
 
@@ -26,7 +25,7 @@ scene = CompositeModel(
     Monteith(),
     Fvcb(),
     Medlyn(0.03, 12.0);
-    status=Status(Ra_SW_f=13.747, sky_fraction=1.0, aPPFD=1500.0, d=0.03),
+    status=Status(Ra_SW_f=480.0, sky_fraction=1.0, aPPFD=1500.0, d=0.03),
     environment=meteo,
 )
 run!(scene)
