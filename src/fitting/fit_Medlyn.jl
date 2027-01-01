@@ -1,10 +1,11 @@
 """
     Evaluation.fit(::Type{Medlyn}, df)
 
-Optimize the parameters of the [`Medlyn`](@ref) model. Note that here Gₛ is stomatal conductance for CO2, not H2O.
-
-Careful, g0 and g1 are fitted on CO₂ stomatal conductance, and so are given for CO₂, not H₂O.
-If you want to compare the values with the ones usually given in the literature, you need to multiply g0 and g1 by 1.57.
+Fit [`Medlyn`](@ref) to stomatal conductance for CO₂. If the observations
+describe the stomatal pathway for water vapour, divide them by
+`PlantMeteo.Constants().Gsc_to_Gsw` first. In the water-vapour formulation
+with this same ratio multiplying the assimilation term, multiply the
+fitted intercept `g0` by the ratio and keep `g1` unchanged.
 
 # Arguments
 
@@ -23,7 +24,8 @@ which gives Dₗ = VPD.
 # Examples
 
 ```julia
-using PlantBiophysics, PlantSimEngine, PlantSimEngine.Evaluation, PlantMeteo, Plots, DataFrames, Dates
+using PlantBiophysics, PlantSimEngine, PlantMeteo, DataFrames, Dates
+import CairoMakie as CM
 
 file = joinpath(dirname(dirname(pathof(PlantBiophysics))),"test","inputs","data","P1F20129.csv")
 df = read_walz(file)
@@ -43,10 +45,11 @@ gs_sim = map(eachrow(df)) do row
     final_state(run!(scene)).Gₛ
 end
 
-# Visualising the results:
-gsAvpd = PlantBiophysics.GsADₗ(g0, g1, df.Gₛ, df.Dₗ, df.A, df.Cₐ, gs_sim)
-plot(gsAvpd,leg=:bottomright)
-# As in [`Medlyn`](@ref) reference paper, linear regression is also plotted.
+fig = CM.Figure()
+ax = CM.Axis(fig[1, 1], xlabel="Measured Gₛ", ylabel="Simulated Gₛ", aspect=1)
+CM.scatter!(ax, df.Gₛ, gs_sim)
+CM.ablines!(ax, 0, 1, color=:black, linestyle=:dash)
+fig
 ```
 """
 function PlantSimEngine.Evaluation.fit(::T, df) where {T<:Type{Medlyn}}
