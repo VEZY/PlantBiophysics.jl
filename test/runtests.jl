@@ -59,6 +59,8 @@ leaf_status(scene) = only(model_objects(scene)).status
 
     @testset "Stomatal conductance" begin
         include("test-gs.jl")
+        include("test-stomatal-dynamics.jl")
+        include("test-buckley.jl")
     end
 
     @testset "Energy balance" begin

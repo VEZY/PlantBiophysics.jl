@@ -62,6 +62,8 @@ include("processes/conductances/stomatal/constantGs.jl")
 include("processes/conductances/stomatal/medlyn.jl")
 include("processes/conductances/stomatal/tuzet.jl")
 include("processes/conductances/stomatal/cuticular.jl")
+include("processes/conductances/stomatal/dynamics.jl")
+include("processes/conductances/stomatal/buckley.jl")
 
 # Boundary layer conductance:
 include("processes/conductances/boundary/gb.jl")
@@ -132,6 +134,8 @@ export AbstractStomatal_ConductanceModel
 export gbₕ_free
 export gbₕ_forced
 export Medlyn, Tuzet, ConstantGs
+export AbstractStomatal_DynamicsModel, StomatalDynamics
+export Buckley
 
 # Hydraulics and respiration
 export AbstractPlant_HydraulicsModel, AbstractLeaf_HydraulicsModel
