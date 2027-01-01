@@ -116,7 +116,8 @@ W_{old} + I = W_{new} + E Δt + Q_{runoff}.
 !!! note "Time and area"
     Schedule the model once per source weather interval. Liquid input is
     the intercepted amount per exposed surface area. Converting rainfall
-    per ground area to each organ requires a separate interception model.
+    per ground area to each organ is the job of
+    [RainInterception](rain_interception.md).
     The film is treated as uniform. The reported temperature represents
     the interval with the limited flux, so use shorter steps to resolve
     rapid drying. This formulation omits ice, phase changes of frozen water,

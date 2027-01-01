@@ -4,6 +4,52 @@ The Medlyn and Schymanski fixtures reproduce the PlantBiophysics-only parts
 of the evaluation notebooks in `VEZY/PlantBiophysics-paper`. The PhotoGEA
 fixture evaluates C₄ assimilation separately.
 
+## Apple surface temperature
+
+`apple_seasonal.csv` is adapted from Zude-Sasse, Regen, Jörissen, Bignardi
+and Tsoulias (2024), [3D point clouds of trees and apple fruit annotated
+with thermal data](https://doi.org/10.5281/zenodo.10792723),
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See Tables 1–2
+of the [data paper](https://doi.org/10.1016/j.dib.2024.110762).
+
+- `References.xlsx`, SHA-256
+  `c7640c40b0b0dcb42393de9141839eb354e0afa570a94abff4593202119bcdf8`.
+  The manual infrared readings in columns I, Q and Y are paired with
+  diameters in K, S and AA. Each date has 36 readings from BlockA_L+R
+  and 12 from BlockC_R+L. `ref_cell` gives the original temperature cell.
+  Block B has ambiguous temperature headings. The September 6 weather
+  disagrees with Table 2. Both are excluded. The daily series lacks diameters.
+- `Weather data.xlsx`, SHA-256
+  `10b95b2733e918c1d58ecee00784979889726d4f57989bd0451472ae64b12d89`.
+  Match nominal 15:00 on June 28, July 12 and September 1, 2022
+  to TOSS Weather rows 425, 761 and 1985. Use columns E/F for canopy
+  air temperature and RH, G for global radiation, L for wind, H for rain,
+  O/P for wetness and C as an alternative air temperature.
+
+The extract flattens the sheets, converts Excel times, fills merged labels,
+renames fields and joins the hourly measurements. Sampling spanned about
+two hours. These 144 fruit observations share only three weather records.
+The station reports dry conditions. There is no direct film measurement.
+
+## Canopy rainfall
+
+`li_interception.csv` is adapted from Zixi Li (2025),
+[Canopy interception research open data](https://doi.org/10.5281/zenodo.15045577),
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See sections
+4.1–4.2 of [Li and Tian (2025)](https://doi.org/10.1029/2024WR038296).
+The source is `data_share.xlsx`, SHA-256
+`c61ab402c0a6baf7743b5ad8eb3d03175fe8884167d62d5cb8ecf14a077f2d07`.
+Reshape A1:F32 of “Interception volume” into elapsed seconds, intensity
+(mm/h) and cumulative net interception (mm over ground). Keep every
+sample, including each initial zero and local decreases.
+
+Each 15-minute experiment starts dry. The two gauges have a stated
+resolution of 0.2 mm. The observations are rainfall minus throughfall
+with negligible stemflow. The “Canopy parameter” sheet gives fractional
+cover 0.70, leaf area index 2.23 and stem area index 0.154. The 30%
+direct penetration used in the example follows from the reported cover.
+The study provides no individual 3D meshes for this comparison.
+
 ## Medlyn et al. data
 
 The source dataset is *Tumbarumba Gas Exchange* (Medlyn, Pepper, and Keith,

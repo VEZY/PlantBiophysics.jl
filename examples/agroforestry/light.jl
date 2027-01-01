@@ -40,7 +40,7 @@ function agro_mesh(leaf)
     return GeometryBasics.Mesh(vertices, faces)
 end
 
-function agro_light(; shade=true)
+function agro_geometry(; shade=true)
     crowns = [
         (species=:cacao,  x=-0.39, height=1.66, radius=0.29, n=24, length=0.210, d=0.100, par=0.15, nir=0.80),
         (species=:coffee, x= 0.39, height=1.33, radius=0.24, n=24, length=0.165, d=0.075, par=0.12, nir=0.85),
@@ -56,6 +56,11 @@ function agro_light(; shade=true)
         end
     end
 
+    return (; scene, leaves, crowns)
+end
+
+function agro_light(; shade=true)
+    (; scene, leaves, crowns) = agro_geometry(; shade)
     # PAR and NIR coefficients are scattering fractions. The finite scene
     # contains only leaf surfaces, with no ground, stems or periodic copies.
     optics = ArchimedLight.models_for((

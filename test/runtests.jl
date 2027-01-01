@@ -67,6 +67,7 @@ leaf_status(scene) = only(model_objects(scene)).status
     @testset "Energy balance" begin
         include("test-energy_balance.jl")
         include("test-surface-energy.jl")
+        include("test-rain.jl")
         include("test-steady-leaf-energy.jl")
     end
 

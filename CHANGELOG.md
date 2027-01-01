@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Distribute vertical rain to the first exposed organs with `RainInterception`.
+  Supply projected areas or compute them once with optional ArchimedLight
+  support. Couple the deposits to `SurfaceEnergy` in a `CompositeModel`.
 - Use `SurfaceEnergy` for non-transpiring organs with a finite film of
   water, condensation, runoff and optional heat storage. A zero capacity
   gives a dry control. The model supports the optional GPU extension.
