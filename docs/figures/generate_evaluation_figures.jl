@@ -246,22 +246,29 @@ function daily_figure(scenario)
 end
 
 function schymanski_figure(scenario)
-    figure = Figure(size=(1100, 650), fontsize=14, backgroundcolor=:white)
+    figure = Figure(size=(1080, 560), fontsize=15, backgroundcolor=:white)
     Label(
-        figure[0, 1],
-        "Schymanski et al. (2017) evaluation";
+        figure[0, 1:2],
+        "Schymanski and Or (2017) · Artificial leaf in a wind tunnel";
         fontsize=22,
         font=:bold,
         tellwidth=false,
     )
     axis = Axis(
         figure[1, 1];
+        title="Heat exchange",
         xlabel="Wind speed (m s⁻¹)",
-        ylabel="Leaf energy flux (W m⁻²)",
-        width=760,
-        height=430,
+        ylabel="Heat flux (W m⁻²)",
     )
     style_axis!(axis)
+    radiation = Axis(
+        figure[1, 2];
+        title="Energy balance",
+        xlabel="Wind speed (m s⁻¹)",
+        ylabel="Energy flux (W m⁻²)",
+    )
+    style_axis!(radiation)
+    linkxaxes!(axis, radiation)
 
     wind = scenario.wind
     scatter!(
@@ -283,7 +290,7 @@ function schymanski_figure(scenario)
         strokewidth=0.8,
     )
     scatter!(
-        axis,
+        radiation,
         wind,
         scenario.observed.Rn;
         color=COLOR_RN,
@@ -292,10 +299,10 @@ function schymanski_figure(scenario)
         strokewidth=0.8,
     )
     scatter!(
-        axis,
+        radiation,
         wind,
         scenario.observed.H .+ scenario.observed.LE;
-        color=COLOR_RN,
+        color=:grey30,
         marker=:star5,
         markersize=13,
         strokecolor=:white,
@@ -304,17 +311,18 @@ function schymanski_figure(scenario)
 
     lines!(axis, wind, scenario.simulated.LE; color=COLOR_LE, linewidth=2.8)
     lines!(axis, wind, scenario.simulated.H; color=COLOR_H, linewidth=2.8)
-    lines!(axis, wind, scenario.simulated.Rn; color=COLOR_RN, linewidth=2.8)
+    lines!(radiation, wind, scenario.simulated.Rn; color=COLOR_RN, linewidth=2.8)
+    lines!(radiation, wind, scenario.reference.Rn; color=:grey30, linestyle=:dash, linewidth=2)
 
     text!(
         axis,
         0.04,
-        0.96;
+        0.55;
         text="H: $(metric_label(scenario.observed.H, scenario.simulated.H))\n" *
              "λE: $(metric_label(scenario.observed.LE, scenario.simulated.LE))",
         space=:relative,
         align=(:left, :top),
-        fontsize=12,
+        fontsize=14,
         color=:grey25,
     )
 
@@ -323,21 +331,31 @@ function schymanski_figure(scenario)
         [
             LineElement(color=COLOR_LE, linewidth=3),
             LineElement(color=COLOR_H, linewidth=3),
-            LineElement(color=COLOR_RN, linewidth=3),
-            MarkerElement(color=COLOR_RN, marker=:star5, markersize=12),
         ],
-        ["λE", "H", "Rn", "H + λE"];
+        ["Latent heat (λE)", "Sensible heat (H)"];
         orientation=:horizontal,
         framevisible=false,
         tellwidth=false,
     )
     Legend(
-        figure[3, 1],
+        figure[2, 2],
+        [
+            LineElement(color=COLOR_RN, linewidth=3),
+            MarkerElement(color=:grey30, marker=:star5, markersize=12),
+            LineElement(color=:grey30, linestyle=:dash, linewidth=2),
+        ],
+        ["Rn", "Measured H + λE", "Authors’ model (Rn)"];
+        orientation=:horizontal,
+        framevisible=false,
+        tellwidth=false,
+    )
+    Legend(
+        figure[3, 1:2],
         [
             MarkerElement(color=:grey20, marker=:circle, markersize=10),
             LineElement(color=:grey20, linewidth=3),
         ],
-        ["Observations (points)", "PlantBiophysics (lines)"];
+        ["Observations (circles)", "PlantBiophysics (solid lines)"];
         orientation=:horizontal,
         framevisible=false,
         tellwidth=false,
