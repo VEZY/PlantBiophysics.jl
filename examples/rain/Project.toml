@@ -17,6 +17,7 @@ PlantBiophysics = {path = "../.."}
 
 [compat]
 ArchimedLight = "0.5"
+PlantBiophysics = "0.20"
 CSV = "0.10, 1"
 PlantGeom = "0.21"
 GeometryBasics = "0.5"

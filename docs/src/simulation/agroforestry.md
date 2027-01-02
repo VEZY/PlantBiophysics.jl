@@ -43,8 +43,9 @@ A single noon comparison cannot predict seasonal yields.
 
 In a checkout of [PlantBiophysics.jl](https://github.com/VEZY/PlantBiophysics.jl),
 start Julia 1.12 or later in `examples/agroforestry`. The example project
-loads PlantBiophysics from that checkout and uses the registered
-ArchimedLight 0.4.1 release.
+loads PlantBiophysics from that checkout and uses ArchimedLight 0.4
+(from 0.4.1). To simulate [rain interception](../models/rain_interception.md)
+on these crowns, use the separate rain example with ArchimedLight 0.5.
 
 ```julia
 using Pkg

@@ -116,7 +116,8 @@ results = LeafCrossover.sweep(:Metal)
 ## Find the GPU crossover for a mixed canopy
 
 Use a separate Kaimon session and project with Julia 1.12 or later, PlantBiophysics
-0.19, PlantMeteo 0.9, PlantSimEngine 0.16.1 and your GPU driver. Start in the
+0.19 or 0.20, PlantMeteo 0.9, PlantSimEngine 0.16.1 or later in the 0.16
+series and your GPU driver. Start in the
 repository root. For example, on a machine with CUDA.jl installed, run
 
 ```julia

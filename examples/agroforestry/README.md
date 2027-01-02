@@ -27,9 +27,10 @@ checkout so it uses the same Monteith implementation as the package tests.
 Check `pkgdir(PlantBiophysics)` if you previously ran the example against a
 registered release.
 
-The example uses the registered ArchimedLight 0.4.1 and PlantSimEngine
-0.16.1 releases. ArchimedLight and the JSON exporter are dependencies of
-this example only.
+The light example uses ArchimedLight 0.4 (from 0.4.1) and PlantSimEngine
+0.16 (from 0.16.1). To project rain on the same crowns, switch to the
+[rain example](../rain), which uses ArchimedLight 0.5. Both projects keep
+the geometry dependencies optional for PlantBiophysics users.
 
 ## Explore the two simulations
 

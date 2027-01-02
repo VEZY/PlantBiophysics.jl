@@ -148,6 +148,6 @@ export AbstractMaintenance_RespirationModel, Q10MaintenanceRespiration
 
 # Model helpers
 export get_km, Γ_star, arrhenius, get_J, gs_closure, gs_coupling, get_Cᵢⱼ, get_Cᵢᵥ, get_Dₕ
-export Fvcb_net_assimilation, Fvcb_net_assimiliation
+export Fvcb_net_assimilation
 
 end
