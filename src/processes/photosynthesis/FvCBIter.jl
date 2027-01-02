@@ -257,19 +257,3 @@ function Fvcb_net_assimilation(Cᵢ, Vⱼ, Γˢ, VcMax, Km, Rd, TPU)
     A = min(min(Wᵥ, Wⱼ) * (Cᵢ - Γˢ), Wₚ) - Rd
     return A
 end
-
-"""
-    Fvcb_net_assimiliation(Cᵢ, Vⱼ, Γˢ, VcMax, Km, Rd, TPU)
-
-Deprecated misspelling of [`Fvcb_net_assimilation`](@ref). This compatibility
-boundary will be removed in PlantBiophysics v0.20.
-"""
-function Fvcb_net_assimiliation(Cᵢ, Vⱼ, Γˢ, VcMax, Km, Rd, TPU)
-    Base.depwarn(
-        "`Fvcb_net_assimiliation` is deprecated; use " *
-        "`Fvcb_net_assimilation`. Compatibility will be removed in " *
-        "PlantBiophysics v0.20.",
-        :Fvcb_net_assimiliation,
-    )
-    return Fvcb_net_assimilation(Cᵢ, Vⱼ, Γˢ, VcMax, Km, Rd, TPU)
-end

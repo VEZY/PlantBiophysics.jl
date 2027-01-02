@@ -51,7 +51,7 @@ PlantSimEngine.Authoring.model_metadata(::SurfaceEnergy) = (
     hypothesis="One organ temperature governs radiation, convection and evaporation from a finite liquid film.",
     reference="Schymanski and Or (2017), Eqs. 1–6, with a finite water stock and optional heat storage. https://doi.org/10.5194/hess-21-685-2017",
     maturity=:experimental,
-    validation="Conservation, wet and dry limits and CPU versus GPU checks. No calibration to fruit measurements.",
+    validation="Conservation, wet and dry limits, CPU versus GPU checks and steady wet paper observations. Fruit temperatures and transient drying need further evaluation.",
 )
 PlantSimEngine.inputs_(m::SurfaceEnergy) = (
     Ra_SW_f=PlantSimEngine.Required(Real), Ri_LW_f=PlantSimEngine.Required(Real),

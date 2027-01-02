@@ -93,6 +93,7 @@ documentation = makedocs(;
             "Energy balance" => "models/energy_balance.md",
             "Leaf temperature at fixed conductance" => "models/steady_leaf_energy.md",
             "Water films and organ temperature" => "models/surface_energy.md",
+            "Rain interception" => "models/rain_interception.md",
             "Steady plant hydraulics" => "models/steady_hydraulics.md",
             "Organ maintenance respiration" => "models/maintenance_respiration.md",
             "Light interception" => "models/light.md",

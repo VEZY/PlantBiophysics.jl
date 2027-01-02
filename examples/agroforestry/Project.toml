@@ -16,7 +16,7 @@ PlantBiophysics = {path = "../.."}
 ArchimedLight = "0.4.1"
 GeometryBasics = "0.5"
 JSON = "1"
-PlantBiophysics = "0.19"
+PlantBiophysics = "0.19, 0.20"
 PlantGeom = "0.21"
 PlantMeteo = "0.9"
 PlantSimEngine = "0.16.1"

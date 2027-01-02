@@ -74,6 +74,7 @@ include("processes/energy/longwave_energy.jl")
 # include("processes/energy/Missing.jl")
 include("processes/energy/Monteith.jl")
 include("processes/energy/SurfaceEnergy.jl")
+include("processes/energy/RainInterception.jl")
 include("processes/energy/SteadyLeafEnergy.jl")
 
 # Whole-plant water balance and organ maintenance respiration
@@ -115,6 +116,7 @@ export GroundToMeanLeafPPFD, GroundToMeanLeafShortwave
 # Energy balance
 export AbstractEnergy_BalanceModel
 export SurfaceEnergy, SteadyLeafEnergy
+export AbstractRain_InterceptionModel, RainInterception
 export black_body
 export grey_body
 export net_longwave_radiation
@@ -146,6 +148,6 @@ export AbstractMaintenance_RespirationModel, Q10MaintenanceRespiration
 
 # Model helpers
 export get_km, Γ_star, arrhenius, get_J, gs_closure, gs_coupling, get_Cᵢⱼ, get_Cᵢᵥ, get_Dₕ
-export Fvcb_net_assimilation, Fvcb_net_assimiliation
+export Fvcb_net_assimilation
 
 end

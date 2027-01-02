@@ -23,6 +23,5 @@ end
     @test Fvcb_net_assimilation(10f0, 0f0, 42.75f0, 100f0, 500f0, 1f0, 10f0) === -1f0
     @test canonical ≈ expected
 
-    legacy = @test_deprecated r"Fvcb_net_assimiliation.*v0.20" Fvcb_net_assimiliation(args...)
-    @test legacy == canonical
+    @test !isdefined(PlantBiophysics, :Fvcb_net_assimiliation)
 end

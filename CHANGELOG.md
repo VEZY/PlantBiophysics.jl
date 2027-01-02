@@ -2,9 +2,30 @@
 
 ## Unreleased
 
+## 0.20.0
+
+### Migration
+
+- Replace calls to the deprecated `Fvcb_net_assimiliation` with
+  `Fvcb_net_assimilation`. The argument order and calculation are unchanged.
+  The misspelled alias has been removed.
+
+### Rain and surface energy
+
+- Distribute vertical rain to the first exposed organs with `RainInterception`.
+  This scene model runs on the CPU. Supply projected areas or compute them
+  once per geometry with optional ArchimedLight 0.5. Couple the deposits to
+  `SurfaceEnergy` in a `CompositeModel`. The [rain example](examples/rain/README.md)
+  compares first contact on two canopies and describes measurement limits.
+- Pass a `LightSimulation` to `RainInterception` to reuse its vertical
+  first-contact areas when ArchimedLight provides `zenith_areas` and the
+  grids match. Rebuild the rain model after changes to the scene.
 - Use `SurfaceEnergy` for non-transpiring organs with a finite film of
   water, condensation, runoff and optional heat storage. A zero capacity
   gives a dry control. The model supports the optional GPU extension.
+
+### Leaf models and evaluation
+
 - Use `SteadyLeafEnergy` to solve leaf temperature with prescribed boundary
   and surface conductances and incident longwave radiation.
 - The artificial-leaf comparison now uses absorbed shortwave radiation
@@ -16,7 +37,8 @@
   `StomatalDynamics` tracks a lagged response to a target without feeding it
   back into the instantaneous leaf balance. `CAMCarbonBalance` tracks a
   malate pool with prescribed rates.
-- All seven new models support the optional GPU executor. `C4` can run
+- The optional GPU executor supports `SurfaceEnergy`, `SteadyLeafEnergy`,
+  `C4Raw`, `C4`, `Buckley`, `StomatalDynamics` and `CAMCarbonBalance`. `C4` can run
   inside Monteith with Medlyn, Tuzet or ConstantGs. With supplied carbon
   inputs, `Buckley` can drive `SteadyLeafEnergy` in a separate application.
 - Fitting examples use CairoMakie. For equivalent Medlyn equations the
