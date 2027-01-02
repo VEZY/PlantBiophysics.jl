@@ -7,7 +7,27 @@
     @test nrow(dropmissing(data_walz[:, required_names])) == nrow(data_walz) # No data is missing
     @test all(extrema(data_walz.T) .≈ (22.95, 28.08)) # Control that we are in °C
     @test all(extrema(data_walz.Rh) .≈ (0.3592, 0.7712)) # Control that we are in [0,1]
-    @test data_walz.aPPFD[1] ≈ absorptance * data_walz.PARtop[1] # Control that we are in μmol m⁻² s⁻¹
+    @test data_walz.aPPFD[1] ≈ absorptance * (data_walz.PARtop[1] - data_walz.PARbot[1]) # Control that we are in μmol m⁻² s⁻¹
+    @test isequal(
+        data_walz.aPPFD,
+        (data_walz.PARtop .- data_walz.PARbot) .* absorptance,
+    )
+
+    # Files without bottom PAR retain the previous calculation from PARtop.
+    mktempdir() do dir
+        no_bottom = joinpath(dir, "no_bottom.csv")
+        walz_lines = readlines(file_walz_gfs3000)
+        open(no_bottom, "w") do io
+            for line in walz_lines
+                fields = split(line, ';')
+                deleteat!(fields, 23) # PARbot
+                println(io, join(fields, ';'))
+            end
+        end
+        data_no_bottom = read_walz(no_bottom; abs=absorptance)
+        @test !hasproperty(data_no_bottom, :PARbot)
+        @test isequal(data_no_bottom.aPPFD, data_no_bottom.PARtop .* absorptance)
+    end
 end;
 
 @testset "read_licor6400()" begin
