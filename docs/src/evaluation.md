@@ -1,7 +1,8 @@
 # Model evaluation
 
 This page compares simulated assimilation, transpiration, stomatal
-conductance, leaf temperature, and energy fluxes with measurements. The figures only show the PlantBiophysics results, but comparison with other models is available from the [paper](https://academic.oup.com/insilicoplants/article/7/2/diaf021/8285686) and its
+conductance, leaf temperature, and energy fluxes with measurements. For
+comparisons with other models, see the [paper](https://academic.oup.com/insilicoplants/article/7/2/diaf021/8285686) and its
 [companion website](https://vezy.github.io/PlantBiophysics-paper/).
 
 ## How to read the figures
@@ -44,33 +45,54 @@ The figure therefore evaluates the photosynthesis and energy-balance response
 conditional on measured conductance; it is not an independent validation of
 stomatal conductance.
 
-## [Schymanski et al. (2017)](@id schymanski-evaluation)
+## [Schymanski and Or (2017)](@id schymanski-evaluation)
 
-![Observed and simulated leaf energy fluxes across wind speeds](assets/evaluation/schymanski_energy_fluxes.svg)
+How does wind change the cooling of an artificial leaf? In
+[Schymanski and Or (2017), figure 6a](https://hess.copernicus.org/articles/21/685/2017/hess-21-685-2017.pdf#page=9),
+the perforated foil has a prescribed water vapour conductance of 0.042 m/s.
+All 14 observations have zero absorbed shortwave radiation (`R_s`). This
+experiment tests heat and water exchange with a fixed conductance.
 
-Points are observations and lines are PlantBiophysics simulations for the
-wind-speed experiment underlying figure 6a of
-[Schymanski and Or (2017)](https://doi.org/10.5194/hess-21-685-2017).
-The plotted fluxes are latent heat (`λE`), sensible heat (`H`), net radiation
-(`Rn`), and the observed energy sum (`H + λE`).
+![Heat fluxes and net radiation versus wind speed in the artificial leaf experiment](assets/evaluation/schymanski_energy_fluxes.svg)
 
-Measured stomatal conductance, radiative forcing, and chamber conditions are
-prescribed. This is consequently a targeted evaluation of the energy-balance
-implementation rather than a fully independent evaluation of the coupled
-leaf model. The source data come from the
+The left panel compares simulated sensible heat (`H`) and latent heat
+(`λE`) with measurements. The right panel separates three estimates of
+net radiation (`Rn`) from the measured sum of heat fluxes (stars).
+
+- Circles show observations. The measured `Rn_leaf` averages 12.45 W/m².
+- The dashed line shows the authors' numerical solution (`R_s − R_ll`),
+  which averages 36.98 W/m² with a wall temperature of 295.15 K.
+- Solid lines show PlantBiophysics. Following
+  [equation 2](https://hess.copernicus.org/articles/21/685/2017/hess-21-685-2017.pdf#page=2),
+  both faces exchange infrared radiation with an ideal enclosure. We set
+  the emissivities to 1 and `sky_fraction=2.0` to represent both faces.
+  `Monteith` approximates wall temperature by air temperature, which varies
+  from 295.00 to 296.53 K. Its mean `Rn` is about 40 W/m².
+
+The measured `H + λE − Rn` averages **+58.58 W/m²**. The authors discuss
+[limitations of the radiation sensors](https://hess.copernicus.org/articles/21/3377/2017/hess-21-3377-2017.pdf#page=8).
+We preserve this discrepancy in the observations and check energy closure
+separately in the simulations.
+
+!!! note "Change from the 0.19.1 evaluation"
+    The earlier scenario supplied measured net radiation as shortwave
+    input, then calculated infrared exchange again. Using `R_s` and the
+    enclosure changes the evaluation figure and regression values.
+    The `Monteith` equations are unchanged.
+
+The source data come from the
 [`Schymanski_leaf-scale_2016`](https://github.com/schymans/Schymanski_leaf-scale_2016)
 repository.
 
-To reproduce only this panel, run the
-[standalone Schymanski wrapper](models/schymanski.jl) from the repository root:
+To reproduce just this figure, run the
+[standalone Schymanski wrapper](models/schymanski.jl) from the repository root.
 
 ```bash
 julia --project=docs docs/src/models/schymanski.jl
 ```
 
 The wrapper calls the same scenario as the numerical regression tests and the
-same plotting code as the complete documentation build; it does not maintain a
-second copy of the scientific computation.
+same plotting code as the complete documentation build.
 
 ## Reproducing the figures
 
@@ -86,7 +108,8 @@ julia --project=docs docs/figures/generate_evaluation_figures.jl
 
 The figures and numerical regression tests share the same scenarios, inputs,
 parameters, filters, and unit conversions. The tests compare NRMSE, RMSE,
-bias, normalized bias, and EF with the paper repository's reference results.
+bias, normalized bias, and EF with the paper repository's reference results
+for Medlyn and the enclosure scenario above for Schymanski and Or.
 Their tolerances allow small numerical differences while detecting a
 meaningful loss of model performance.
 

@@ -30,7 +30,8 @@ boundary can be set using [-Inf, Inf].
 # Examples
 
 ```julia
-using PlantBiophysics, PlantSimEngine, PlantSimEngine.Evaluation, PlantMeteo, Plots, DataFrames, Dates
+using PlantBiophysics, PlantSimEngine, PlantMeteo, DataFrames, Dates
+import CairoMakie as CM
 
 file = joinpath(dirname(dirname(pathof(PlantBiophysics))),"test","inputs","data","P1F20129.csv")
 df = read_walz(file)
@@ -58,29 +59,26 @@ A_sim = map(eachrow(df)) do row
     final_state(run!(scene)).A
 end
 
-# Visualising the results:
-ACi_struct = PlantBiophysics.ACi(VcMaxRef, JMaxRef, RdRef, df.A, A_sim, df[:,:Cᵢ])
-plot(ACi_struct,leg=:bottomright)
+fig = CM.Figure()
+ax = CM.Axis(fig[1, 1], xlabel="Cᵢ (µmol mol⁻¹)", ylabel="A (µmol m⁻² s⁻¹)")
+CM.scatter!(ax, df.Cᵢ, df.A, label="Observed")
+CM.lines!(ax, df.Cᵢ, A_sim, label="FvcbRaw")
 
-# Note that we can also simulate the results using the full photosynthesis model too (Fvcb):
-# Adding the windspeed to simulate the boundary-layer conductance (we put a high value):
-df[!, :Wind] .= 10.0
-
-A_sim2 = map(eachrow(df)) do row
-    meteo = Atmosphere(T = row.T, P = row.P, Rh = row.Rh, Cₐ = row.Cₐ, Wind = 10.0, duration = Hour(1))
+# Compare the same biochemical parameters with a prescribed stomatal law.
+coupled = map(eachrow(df)) do row
     scene = CompositeModel(
         Fvcb(VcMaxRef = VcMaxRef, JMaxRef = JMaxRef, RdRef = RdRef, Tᵣ = 25.0, TPURef = TPURef),
         Medlyn(0.03, 12.0);
-        status = Status(Tₗ = row.Tₗ, aPPFD = row.aPPFD, Cₛ = row.Cₐ, Dₗ = 0.1),
-        environment = meteo,
+        status = Status(Tₗ = row.Tₗ, aPPFD = row.aPPFD, Cₛ = row.Cₐ, Dₗ = row.Dₗ),
+        environment = (duration = Hour(1),),
     )
-    final_state(run!(scene)).A
+    s = final_state(run!(scene))
+    (Cᵢ=s.Cᵢ, A=s.A)
 end
 
-# And finally we plot the results:
-ACi_struct_full = PlantBiophysics.ACi(VcMaxRef, JMaxRef, RdRef, df.A, A_sim2, df[:,:Cᵢ])
-plot(ACi_struct_full,leg=:bottomright)
-# Note that the results differ a bit because there are more variables that are re-simulated (e.g. Cᵢ)
+CM.scatter!(ax, [s.Cᵢ for s in coupled], [s.A for s in coupled], label="Coupled", marker=:cross)
+CM.axislegend(ax, position=:rb)
+fig
 ```
 """
 function PlantSimEngine.Evaluation.fit(

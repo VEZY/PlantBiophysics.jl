@@ -6,6 +6,10 @@ the inputs you have, and explore the effects of light and model parameters.
 
 ## Choose a model
 
+For maize and sorghum, see [C₄ photosynthesis](c4.md) with either measured
+intercellular CO₂ or a coupled stomatal model. For CAM plants, the
+[carbon balance](cam.md) tracks storage and release from prescribed rates.
+
 The three `Fvcb` models implement the Farquhar–von Caemmerer–Berry model of
 C₃ photosynthesis. They describe the same biochemical limitations, but
 differ in how they calculate CO₂ supply to the leaf.

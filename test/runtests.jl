@@ -49,6 +49,8 @@ leaf_status(scene) = only(model_objects(scene)).status
 
     @testset "Photosynthesis" begin
         include("test-fvcb.jl")
+        include("test-c4.jl")
+        include("test-cam.jl")
     end
 
     @testset "Light interception" begin
@@ -58,10 +60,14 @@ leaf_status(scene) = only(model_objects(scene)).status
 
     @testset "Stomatal conductance" begin
         include("test-gs.jl")
+        include("test-stomatal-dynamics.jl")
+        include("test-buckley.jl")
     end
 
     @testset "Energy balance" begin
         include("test-energy_balance.jl")
+        include("test-surface-energy.jl")
+        include("test-steady-leaf-energy.jl")
     end
 
     include("test-fvcb-mechanisms.jl")

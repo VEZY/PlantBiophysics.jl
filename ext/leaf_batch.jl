@@ -3,10 +3,13 @@
 const Stomata = Union{PB.Medlyn,PB.Tuzet,PB.ConstantGs,PB.CuticularConductance}
 const Transport = Union{PB.FvcbMarquez,PB.FvcbRectangularMarquez,
     PB.JohnsonBerry,PB.JohnsonBerryThermal}
-const Photosynthesis = Union{PB.Fvcb,PB.FvcbIter,PB.FvcbRaw,PB.ConstantA,PB.ConstantAGs,Transport}
+const Photosynthesis = Union{PB.Fvcb,PB.FvcbIter,PB.FvcbRaw,PB.C4,PB.C4Raw,
+    PB.ConstantA,PB.ConstantAGs,Transport}
 const Radiation = Union{PB.Beer,PB.BeerShortwave,PB.ConstantAbsorption,
     PB.GroundToMeanLeafPPFD,PB.GroundToMeanLeafShortwave}
-const DeviceProcess = Union{PB.Monteith,Photosynthesis,Stomata,Radiation,PB.Q10MaintenanceRespiration}
+const DeviceProcess = Union{PB.Monteith,Photosynthesis,Stomata,Radiation,
+    PB.Q10MaintenanceRespiration,PB.SurfaceEnergy,PB.SteadyLeafEnergy,
+    PB.Buckley,PB.StomatalDynamics,PB.CAMCarbonBalance}
 
 _sample_model(m, env) = _project_fields(env, keys(PSE.environment_inputs_(m)))
 function _sample_model(m::PB.Monteith, env)

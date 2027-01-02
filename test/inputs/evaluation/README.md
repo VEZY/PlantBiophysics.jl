@@ -1,7 +1,8 @@
 # Empirical evaluation fixtures
 
-These compact, offline fixtures reproduce the PlantBiophysics-only parts of
-the evaluation notebooks in `VEZY/PlantBiophysics-paper`.
+The Medlyn and Schymanski fixtures reproduce the PlantBiophysics-only parts
+of the evaluation notebooks in `VEZY/PlantBiophysics-paper`. The PhotoGEA
+fixture evaluates C₄ assimilation separately.
 
 ## Medlyn et al. data
 
@@ -37,3 +38,35 @@ duplicating them. They originate from `schymans/Schymanski_leaf-scale_2016`.
 That upstream repository declares GPL-3.0, while its Zenodo record uses the
 label "Other (Open)"; retain this provenance if the existing files are moved or
 redistributed separately.
+
+## PhotoGEA maize and sorghum data
+
+`c4_photogea_2022.csv` is a subset of the LI-6800 gas exchange data from
+[Lochocki et al. (2025), PhotoGEA](https://doi.org/10.1111/pce.15501).
+The [source CSV](https://github.com/ripeproject/PhotoGEA-paper/blob/36b12e90bec948c538407180711f4f1b5354c65f/data/c4/c4_aci.csv)
+and this extract are available under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+([source licence](https://github.com/ripeproject/PhotoGEA-paper/blob/36b12e90bec948c538407180711f4f1b5354c65f/LICENSE)).
+We selected rows and columns, removed metadata and changed CSV quoting.
+The numerical values are unchanged.
+
+To reproduce the extract, keep the first header, skip the two metadata
+rows and group the 2022 records by species, instrument and plot in file
+order. For each species take the first complete 14-point curve with
+`Stable == 2` throughout. These are maize (`ripe2`, plot 2) and sorghum
+(`ripe15`, plot 1) from 3 August 2022. Omit observations 8 and 9,
+the repeated 400 ppm setpoints in the
+[authors' protocol](https://github.com/ripeproject/PhotoGEA-paper/blob/36b12e90bec948c538407180711f4f1b5354c65f/c4_aci_fits.R#L62-L92).
+Keep the original observation order within each species.
+
+The test uses `Ci` (µmol mol⁻¹), `Tleaf` (°C), `Pa` (kPa) and `Qabs`
+(µmol absorbed photons m⁻² s⁻¹) as inputs and compares net `A` (µmol
+CO₂ m⁻² s⁻¹) against predictions. The reference statistics come from
+solving the [von Caemmerer (2021)](https://doi.org/10.1093/jxb/erab266)
+gas balances independently at the package defaults and with `gmRef=1.0`.
+This exercise transfers published parameters without fitting the curves.
+
+- SHA-256 of source CSV
+  `ad1084cfa3d759cf66be19ae15382249acb8816cba06d8ba54867ffcdd22de81`
+- SHA-256 of extract
+  `01803973feaf0743edb9a214a03d673b84f9d2d5f7388599a4fdd259d29fc4c6`

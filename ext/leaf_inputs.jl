@@ -44,6 +44,33 @@ _leaf_model(m::PB.Tuzet{<:LeafFloat}) = PB.Tuzet(_float_fields(m)...)
 _leaf_model(m::PB.Fvcb{<:LeafFloat}) = PB.Fvcb(_float_fields(m)...)
 _leaf_model(m::PB.ConstantAGs{<:LeafFloat}) = PB.ConstantAGs(_leaf_float(m.A))
 
+# Buckley takes a prescribed carbon state. It cannot supply an affine
+# stomatal law as a child of FvCB or C4.
+_leaf_model(m::PB.Buckley{<:LeafFloat}) = PB.Buckley(
+    Emax_mmol=_leaf_float(m.Emax_mmol), p_nmol=_leaf_float(m.p_nmol), b0=_leaf_float(m.b0))
+_inputs_for(::PB.Buckley) = _buckley_inputs
+function _buckley_inputs(m, s)
+    fields = _external_inputs(m, s)
+    isnothing(fields) && return nothing
+    # Distinct assimilation rates can round to the same device value.
+    s.A <= s.Aₘ && s.Dₗ >= 0 ||
+        throw(DomainError((s.A, s.Aₘ, s.Dₗ), "Buckley requires A ≤ Aₘ and nonnegative Dₗ"))
+    return fields
+end
+_leaf_inputs(::PB.Buckley, s) = nothing
+function PB._buckley_failure(status, ::PSE.KernelContext, gsw)
+    status.Gₗw = NaN32
+    return nothing
+end
+
+_leaf_model(m::PB.SteadyLeafEnergy{<:LeafFloat}) =
+    PB.SteadyLeafEnergy(aₛₕ=m.aₛₕ, aₛᵥ=m.aₛᵥ, ε=_leaf_float(m.ε))
+_leaf_inputs(m::PB.SteadyLeafEnergy, s) = _external_inputs(m, s)
+function PB._steady_failure(s, ::PSE.KernelContext, residual)
+    s.Rn = NaN32
+    return nothing
+end
+
 function _leaf_model(m::PB.Monteith{<:LeafFloat,<:Integer})
     0 < m.maxiter <= typemax(Int32) || throw(DomainError(m.maxiter,
         "maxiter must be positive and exactly representable in the leaf output"))
@@ -53,7 +80,7 @@ end
 
 function _leaf_constants(c)
     return (J_to_umol=_leaf_float(c.J_to_umol), R=_leaf_float(c.R), K₀=_leaf_float(c.K₀), σ=_leaf_float(c.σ),
-        Dₕ₀=_leaf_float(c.Dₕ₀), Cₚ=_leaf_float(c.Cₚ),
+        Dₕ₀=_leaf_float(c.Dₕ₀), Cₚ=_leaf_float(c.Cₚ), Mₕ₂ₒ=_leaf_float(c.Mₕ₂ₒ),
         Gbₕ_to_Gbₕ₂ₒ=_leaf_float(c.Gbₕ_to_Gbₕ₂ₒ),
         Gbc_to_Gbₕ=_leaf_float(c.Gbc_to_Gbₕ), Gsc_to_Gsw=_leaf_float(c.Gsc_to_Gsw))
 end
@@ -98,7 +125,24 @@ _leaf_model(m::PB.ConstantA{<:LeafFloat}) = PB.ConstantA(_leaf_float(m.A))
 # for these pairings, so preserve the scalar energy-only contract.
 _leaf_inputs(::Union{PB.ConstantA,PB.FvcbRaw}, s) = nothing
 
+# Carry each organ's accepted temperature and film across launches.
+_leaf_model(m::PB.SurfaceEnergy{<:LeafFloat}) = PB.SurfaceEnergy(_float_fields(m)...)
+_leaf_inputs(::PB.SurfaceEnergy, s) =
+    _project_fields(s, (:Ra_SW_f, :Ri_LW_f, :Gbₕ, :water_input, :surface_water, :organ_temperature_C))
+function _sample_model(::PB.SurfaceEnergy, env)
+    sample = _project_fields(env, (:T, :e, :ρ, :λ))
+    isnothing(sample) && return nothing
+    return (; sample..., duration=_leaf_float(PM.positive_duration_seconds(env.duration)))
+end
+PB._surface_seconds(env, ::PSE.KernelContext) = env.duration
+function PB._surface_failure(s, ::PSE.KernelContext, residual)
+    s.Rn = NaN32
+    return nothing
+end
+
 function _leaf_model(m::PB.CuticularConductance{M,<:LeafFloat}) where {M}
+    # The wrapper itself evaluates an affine coupling, even as a root.
+    m.stomata isa PB.Buckley && return nothing
     inner = _leaf_model(m.stomata)
     isnothing(inner) && return nothing
     return PB.CuticularConductance(inner; gcw=_leaf_float(m.gcw), co2_ratio=_leaf_float(m.co2_ratio))

@@ -237,8 +237,9 @@ end
 """
     run_schymanski_evaluation()
 
-Run the PlantBiophysics energy-balance scenario against the observations used
-for figure 6a of Schymanski et al. (2017).
+Simulate the artificial leaf from Schymanski and Or (2017), figure 6a.
+Keep the measured net radiation and the authors' numerical solution separate
+from the prescribed shortwave flux.
 """
 function run_schymanski_evaluation()
     data_dir = normpath(
@@ -249,7 +250,7 @@ function run_schymanski_evaluation()
     sort!(observations, :v_w)
 
     constants = Constants(
-        Cₚ=1010.0,
+        Cₚ=parameters["c_pa"],
         ε=parameters["epsilon"],
         λ₀=parameters["lambda_E"],
         R=parameters["R_mol"],
@@ -257,6 +258,12 @@ function run_schymanski_evaluation()
         Mₕ₂ₒ=parameters["M_w"],
     )
 
+    model = Monteith(
+        aₛₕ=Int(parameters["a_sh"]),
+        aₛᵥ=Int(parameters["a_s"]),
+        ε=parameters["epsilon_l"],
+        maxiter=20,
+    )
     rows = map(eachrow(observations)) do row
         temperature = row.T_a - parameters["T0"]
         pressure = row.P_a / 1000
@@ -265,38 +272,48 @@ function run_schymanski_evaluation()
             Wind=row.v_w,
             P=pressure,
             Rh=rh_from_e(row.P_wa / 1000, temperature),
+            # Eq. 2, both faces see an ideal enclosure. Monteith approximates
+            # wall temperature by air temperature. Constants.ε is a mass ratio.
+            ε=1.0,
             duration=Minute(1),
         )
-        measured_Gs = gsw_to_gsc(ms_to_mol(row.g_sw, temperature, pressure))
+        # Figure 6a prescribes g_sw for the perforated foil, in m/s.
+        water = ms_to_mol(row.g_sw, temperature, pressure, constants.R, constants.K₀)
         scene = CompositeModel(
-            Monteith(aₛᵥ=parameters["a_s"], maxiter=20),
+            model,
             ConstantA(0.0);
             status=Status(
-                Ra_SW_f=row.Rn_leaf,
+                Ra_SW_f=row.R_s,
                 sky_fraction=2.0,
                 d=row.L_l,
-                Gₛ=measured_Gs,
-                Gₗw=gsc_to_gsw(measured_Gs, constants.Gsc_to_Gsw),
+                Gₛ=gsw_to_gsc(water, constants.Gsc_to_Gsw),
+                Gₗw=water,
             ),
             environment=environment,
         )
         run!(scene; constants=constants)
         status = evaluation_leaf_status(scene)
-        return (H=status.H, LE=status.λE, Rn=status.Rn)
+        return (H=status.H, LE=status.λE, Rn=status.Rn, Tl=status.Tₗ, iter=status.iter)
     end
 
     return (
         wind=collect(observations.v_w),
+        forcing=(shortwave=observations.R_s, air_K=observations.T_a, gsw_ms=observations.g_sw),
         observed=(
             H=collect(observations.Hlmeas),
             LE=collect(observations.Elmeas),
             Rn=collect(observations.Rn_leaf),
+            Tl=observations.Tlmeas .- parameters["T0"],
         ),
+        # The authors count net longwave loss as positive (Eq. 1).
+        reference=(Rn=observations.R_s .- observations.R_ll, wall_K=observations.T_w),
         simulated=(
             H=getproperty.(rows, :H),
             LE=getproperty.(rows, :LE),
             Rn=getproperty.(rows, :Rn),
+            Tl=getproperty.(rows, :Tl),
+            iter=getproperty.(rows, :iter),
         ),
-        metadata=(n_observations=nrow(observations),),
+        metadata=(n_observations=nrow(observations), maxiter=model.maxiter),
     )
 end

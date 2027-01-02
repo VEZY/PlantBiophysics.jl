@@ -39,7 +39,7 @@ scene = CompositeModel(
     Fvcb(),
     Medlyn(0.03, 12.0);
     status=Status(
-        Ra_SW_f=13.747 ± 1.0,
+        Ra_SW_f=480.0 ± 1.0,
         sky_fraction=1.0,
         aPPFD=1500.0 ± 1.0,
         d=0.03 ± 0.001,
@@ -133,7 +133,7 @@ bounded_meteo = Atmosphere(
 bounded_scene = CompositeModel(
     Monteith(), Fvcb(), Medlyn(0.03, 12.0);
     status=Status(
-        Ra_SW_f=13.747 ± 1.0,
+        Ra_SW_f=480.0 ± 1.0,
         sky_fraction=1.0,
         aPPFD=1500.0 ± 1.0,
         d=0.01 .. 0.03,
@@ -171,7 +171,7 @@ weather = read_weather(
 series_scene = CompositeModel(
     Monteith(), Fvcb(), Medlyn(0.03, 12.0);
     status=Status(
-        Ra_SW_f=13.747 ± 2.0,
+        Ra_SW_f=480.0 ± 2.0,
         sky_fraction=0.6 .. 1.0,
         aPPFD=1500.0 ± 100.0,
         d=0.03,

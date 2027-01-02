@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+- Use `SurfaceEnergy` for non-transpiring organs with a finite film of
+  water, condensation, runoff and optional heat storage. A zero capacity
+  gives a dry control. The model supports the optional GPU extension.
+- Use `SteadyLeafEnergy` to solve leaf temperature with prescribed boundary
+  and surface conductances and incident longwave radiation.
+- The artificial-leaf comparison now uses absorbed shortwave radiation
+  from the experiment and checks the enclosure balance separately from
+  observations. The Monteith equations are unchanged.
+- `C4Raw` and `C4` simulate C₄ photosynthesis with measured or calculated
+  intercellular CO₂. The latter couples to Monteith and affine stomatal laws.
+- `Buckley` evaluates stomatal conductance at supplied carbon inputs.
+  `StomatalDynamics` tracks a lagged response to a target without feeding it
+  back into the instantaneous leaf balance. `CAMCarbonBalance` tracks a
+  malate pool with prescribed rates.
+- All seven new models support the optional GPU executor. `C4` can run
+  inside Monteith with Medlyn, Tuzet or ConstantGs. With supplied carbon
+  inputs, `Buckley` can drive `SteadyLeafEnergy` in a separate application.
+- Fitting examples use CairoMakie. For equivalent Medlyn equations the
+  conversion from CO₂ to water conductance scales the intercept and leaves
+  the sensitivity parameter unchanged.
+
 ## 0.19.1
 
 ### Monteith leaf energy balance

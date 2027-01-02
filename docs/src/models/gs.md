@@ -10,6 +10,12 @@ m⁻² s⁻¹ per reference leaf surface. For a stomatal pathway alone this is
 `constants.Gsc_to_Gsw * Gₛ`. `Gₗw` excludes the atmospheric boundary layer,
 which is handled separately by the energy-balance model.
 
+For Medlyn parameters published with the water-vapour equation
+``g_{sw}=g_{0w}+r(1+g_1/\sqrt{D})A/C_s``, use
+`g0 = g0w / Constants().Gsc_to_Gsw` when `r` is that same ratio.
+The sensitivity `g1` stays unchanged. Check the equation and separate
+any cuticular contribution before transferring parameters.
+
 ## Choose a model
 
 | Model | Use it to… | Inputs to supply when run alone |
@@ -17,11 +23,15 @@ which is handled separately by the energy-balance model.
 | [`Medlyn`](@ref) | Describe the response to assimilation, CO₂, and air dryness. | `A`, `Cₛ`, `Dₗ` |
 | [`Tuzet`](@ref) | Include stomatal closure as leaf water potential decreases. | `A`, `Cₛ`, `Ψₗ` |
 | [`ConstantGs`](@ref) | Prescribe a measured conductance or make a controlled comparison. | None |
+| [`Buckley`](buckley.md) | Evaluate residual photosynthetic capacity with a prescribed carbon state. | `A`, `Aₘ`, `Dₗ` and atmospheric pressure |
 | [`CuticularConductance`](@ref) | Add a parallel cuticular pathway to a stomatal model. | None for `ConstantGs`, otherwise the wrapped model's inputs and `A` |
 
 The examples below run each model alone with prescribed assimilation.
 In a [photosynthesis simulation](photosynthesis.md), `Fvcb` calculates
 assimilation and stomatal conductance together, so you do not supply `A`.
+The [Buckley equation](buckley.md) requires its own supplied carbon inputs.
+To explore opening and closing delays, apply
+[stomatal dynamics](stomatal_dynamics.md) to a time series of target conductances.
 
 ## Analytical coupling with Fvcb
 
