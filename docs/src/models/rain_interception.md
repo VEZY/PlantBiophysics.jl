@@ -72,6 +72,36 @@ The projection is a fixed snapshot. Rebuild it after growth, pruning or
 movement, even if IDs stay the same. Treat both area dictionaries as
 read-only. The rain application runs on the CPU.
 
+## Reuse a light simulation
+
+If you already run ArchimedLight, pass the same `LightSimulation` to
+`RainInterception`. The pixel size and boundary option default to the
+light simulation's settings.
+
+```julia
+rain = RainInterception(light;
+    object_id=(id, node) -> node.source_owner.source_instance_id)
+```
+
+ArchimedLight versions with `zenith_areas` retain the first physical
+surface hit from directly overhead, even with `cache_radiation=false`.
+This area ignores optical transmission and area correction. A virtual
+sensor neither collects nor blocks rain. Omit sensors from the
+PlantSimEngine rain targets.
+
+The rain grid must tile the plot exactly. A periodic light simulation
+with matching pixel size can supply the projection directly. If you ask
+for a different pixel size, use a finite light grid or request rain
+before the first light calculation, ArchimedLight can compute the
+vertical direction alone. ArchimedLight 0.5.0 uses a separate projection
+and requires a scene of physical surfaces without virtual sensors or
+ignored geometry.
+
+After growth, call `update_scene!(light, new_scene)` and construct a new
+`RainInterception(light; ...)` for the updated objects. The previous rain
+model keeps its original areas. The [worked example](https://github.com/VEZY/PlantBiophysics.jl/tree/master/examples/rain)
+uses the same 144 leaves for both light and rain.
+
 ## Compare with a rain gauge
 
 All three scene outputs are in kg per interval. `incident_rain` equals

@@ -17,6 +17,9 @@
   once per geometry with optional ArchimedLight 0.5. Couple the deposits to
   `SurfaceEnergy` in a `CompositeModel`. The [rain example](examples/rain/README.md)
   compares first contact on two canopies and describes measurement limits.
+- Pass a `LightSimulation` to `RainInterception` to reuse its vertical
+  first-contact areas when ArchimedLight provides `zenith_areas` and the
+  grids match. Rebuild the rain model after changes to the scene.
 - Use `SurfaceEnergy` for non-transpiring organs with a finite film of
   water, condensation, runoff and optional heat storage. A zero capacity
   gives a dry control. The model supports the optional GPU extension.

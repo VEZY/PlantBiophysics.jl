@@ -7,6 +7,15 @@ import PlantBiophysics: RainInterception, _rain_id, _covered_area
 # the scene model once and keep the rasterizer outside the time loop.
 function RainInterception(scene::AL.PlantGeom.SceneGeometry; pixel_size::Real,
     toricity::Bool=true, object_id=(id, node) -> id)
+    return _rain_projection(scene, nothing, pixel_size, toricity, object_id)
+end
+
+function RainInterception(light::AL.LightSimulation; pixel_size::Real=light.options.pixel_size,
+    toricity::Bool=light.options.toricity, object_id=(id, node) -> id)
+    return _rain_projection(light.scene, light, pixel_size, toricity, object_id)
+end
+
+function _rain_projection(scene, light, pixel_size, toricity, object_id)
     # Keep 0.4 available for existing light-only applications. The 0.5
     # raster boundary fixes are required for rain over a prescribed plot.
     Base.pkgversion(AL) >= v"0.5.0" ||
@@ -37,19 +46,16 @@ function RainInterception(scene::AL.PlantGeom.SceneGeometry; pixel_size::Real,
     end
     plot_area = (x1 - x0) * (y1 - y0)
     scale = plot_area / grid_area
-    optics = AL.models_for("*" => ("*" => AL.translucent(par=0., nir=0., transparency=0.),))
     # AL's periodic grid tiles the plot exactly, including when a dimension
     # is not a multiple of pixel_size. For vertical drops with every vertex
     # inside the plot, adjoining copies cannot contribute any extra hits.
-    options = AL.LightOptions(; turtle_sectors=1, all_in_turtle=true, toricity=true,
-        pixel_size, area_ratio=false, scattering=false, include_sky_fraction=false)
-    sim = AL.LightSimulation(scene, optics; options)
-    # One vertical direction, no transmission. Only read projected areas.
-    step = AL.run_light(sim, AL.SkyState(180., 90., 1., 0., 1., 0.); step_duration_seconds=1.)
-    visible = step.first_order.projected_area_per_node
+    visible = _rain_areas(light, scene, pixel_size)
     rain_area = Dict{Any,Float64}()
     surface_area = Dict{Any,Float64}()
-    for (nid, node) in scene.nodes
+    # The zenith map includes sheltered surfaces with zero area and omits
+    # virtual sensors. Join by geometry ID, independently of dictionary order.
+    for (nid, projected) in visible
+        node = scene.nodes[nid]
         target = object_id(nid, node)
         isnothing(target) && continue # Ground is already included in the complement.
         id = _rain_id(target)
@@ -58,7 +64,7 @@ function RainInterception(scene::AL.PlantGeom.SceneGeometry; pixel_size::Real,
             throw(ArgumentError("Missing or invalid mesh area for node $nid. Use compute_area=true."))
         # Sum component areas before dividing, even for completely hidden nodes.
         surface_area[id] = get(surface_area, id, 0.) + a
-        rain_area[id] = get(rain_area, id, 0.) + scale * get(visible, nid, 0.)
+        rain_area[id] = get(rain_area, id, 0.) + scale * projected
     end
     # Visible areas accumulate many small pixel contributions per node.
     covered = _covered_area(rain_area)
@@ -67,6 +73,34 @@ function RainInterception(scene::AL.PlantGeom.SceneGeometry; pixel_size::Real,
         rain_area[id] -= covered - plot_area + 2eps(plot_area)
     end
     return RainInterception(; plot_area, rain_area, surface_area)
+end
+
+function _rain_areas(light::AL.LightSimulation, scene, pixel_size)
+    if isdefined(AL, :zenith_areas)
+        return AL.zenith_areas(light; pixel_size, toricity=true)
+    end
+    # ArchimedLight 0.5.0 can project a physical scene, but replacing all
+    # optics with opaque surfaces would turn sensors into rain collectors.
+    for group in values(light.models), type in values(group.types)
+        model = type.interception
+        isnothing(model) && continue
+        if model.sensor || lowercase(strip(model.model)) in ("virtualsensor", "ignore")
+            throw(ArgumentError("Virtual sensors and ignored geometry require ArchimedLight with zenith_areas. Alternatively, pass a scene containing only physical surfaces."))
+        end
+    end
+    return _rain_areas(nothing, scene, pixel_size)
+end
+
+function _rain_areas(::Nothing, scene, pixel_size)
+    optics = AL.models_for("*" => ("*" => AL.translucent(par=0., nir=0., transparency=0.),))
+    options = AL.LightOptions(; turtle_sectors=1, all_in_turtle=true, toricity=true,
+        pixel_size, area_ratio=false, scattering=false, include_sky_fraction=false)
+    sim = AL.LightSimulation(scene, optics; options)
+    if isdefined(AL, :zenith_areas)
+        return AL.zenith_areas(sim)
+    end
+    step = AL.run_light(sim, AL.SkyState(180., 90., 1., 0., 1., 0.); step_duration_seconds=1.)
+    return step.first_order.projected_area_per_node
 end
 
 end

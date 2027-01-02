@@ -27,6 +27,37 @@ object, connect the deposit to [SurfaceEnergy](../../docs/src/models/rain_interc
 The simulations omit splash and capture of drips. A transpiring leaf
 would need an energy balance combining transpiration and evaporation.
 
+## Use the projection from a light simulation
+
+After loading `agroforestry.jl`, simulate light on a repeating plot, then
+give the same `LightSimulation` to `RainInterception`. The two models
+share a 4 mm grid. This example uses a uniform optical model to illustrate
+that a leaf transmitting some light can still catch every drop.
+
+```julia
+using ArchimedLight, PlantBiophysics
+
+(; scene, leaves) = AgroRain.agro_geometry()
+optics = models_for("*" => ("Leaf" => translucent(par=0.15, nir=0.7,
+    transparency=0.2),))
+options = LightOptions(turtle_sectors=46, pixel_size=0.004,
+    toricity=true, cache_radiation=false)
+light = LightSimulation(scene, optics; options)
+sky = SkyState(180., 85., 400., 450., 0.75, 0.25)
+run_light(light, sky; step_duration_seconds=3600.)
+
+rain = RainInterception(light;
+    object_id=(id, node) -> node.source_owner.source_instance_id)
+result = AgroRain.partition(rain, leaves; mm=1.)
+(result.cacao, result.coffee, result.overstory, result.direct)
+```
+
+With ArchimedLight's `zenith_areas` API, the simulation retains first
+contact at the zenith even with the radiation cache off. ArchimedLight
+0.5.0 uses a separate vertical projection for this example. See the
+[rain guide](../../docs/src/models/rain_interception.md) for grid
+compatibility and how to refresh the model after growth.
+
 ## Canopy gauges and fruit temperatures
 
 ```julia

@@ -21,6 +21,8 @@ end
 """
     RainInterception(; plot_area, rain_area, surface_area)
     RainInterception(scene; pixel_size, toricity=true, object_id=(id, node) -> id)
+    RainInterception(light; pixel_size=light.options.pixel_size,
+        toricity=light.options.toricity, object_id=(id, node) -> id)
 
 Distribute the precipitation of one weather interval to the first surfaces
 hit by vertical drops. Supply horizontal plot area (m²) and two dictionaries
@@ -30,9 +32,11 @@ is spread. Include fully sheltered objects with zero visible area. The
 constructor copies both area maps and normalizes string IDs to symbols
 as in PlantSimEngine. Treat the stored maps as read-only.
 
-The optional ArchimedLight 0.5 constructor projects a fixed PlantGeom scene in
-metres once. Map geometric nodes to objects with `object_id`. Return `nothing`
-for ground. Rebuild the projection when geometry or object membership changes.
+With ArchimedLight 0.5, pass a PlantGeom scene in metres or a
+`LightSimulation`. The latter reuses a compatible vertical projection when
+ArchimedLight provides `zenith_areas`. Otherwise it projects the plot once.
+Map geometric nodes to objects with `object_id`. Return `nothing` for ground.
+The model stores a snapshot. Reconstruct it when geometry or membership changes.
 
 Run on the scene and distribute `water_input` (kg/m² per interval) with
 `OutputTo` to the corresponding organs. [`SurfaceEnergy`](@ref) handles
