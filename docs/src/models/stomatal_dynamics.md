@@ -86,3 +86,8 @@ Use `opening_s` when the target exceeds the current conductance and
 choose forcing data that resolve the light changes of interest. Both dynamic
 outputs describe the end of the interval. Integrating a flux over that
 interval requires a separate calculation.
+
+The [GPU executor](../simulation/several_objects_simulation.md#Run-the-same-leaves-on-a-GPU)
+advances the conductance separately for each leaf. Schedule this application
+after the model that supplies the target `Gₛ`. Updating it inside Monteith's
+temperature loop would advance time more than once per weather interval.

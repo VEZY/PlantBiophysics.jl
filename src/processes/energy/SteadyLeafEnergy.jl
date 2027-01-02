@@ -57,11 +57,17 @@ PlantSimEngine.Authoring.model_metadata(::SteadyLeafEnergy) = (
     validation="Chamber calculations for 33 cases, including 14 measurements on an artificial leaf.",
 )
 
+function _steady_failure(s, context, residual)
+    isnothing(residual) &&
+        throw(ArgumentError("Invalid SteadyLeafEnergy radiation, conductance or atmosphere"))
+    throw(DomainError(residual, "No resolved leaf energy balance in [-80, 100] °C"))
+end
+
 function PlantSimEngine.run!(m::SteadyLeafEnergy, s, env, c=PlantMeteo.Constants(), context=nothing)
     vals = (s.Ra_SW_f, s.Ri_LW_f, s.Gbₕ, s.Gₗw, env.T, env.P, env.e, env.ρ, env.λ)
     all(isfinite, vals) && s.Ra_SW_f >= 0 && s.Ri_LW_f >= 0 && s.Gbₕ >= 0 && s.Gₗw >= 0 &&
         -80 <= env.T <= 100 && 0 <= env.e < env.P && env.ρ > 0 && env.λ > 0 ||
-        throw(ArgumentError("Invalid SteadyLeafEnergy radiation, conductance or atmosphere"))
+        return _steady_failure(s, context, nothing)
 
     # Eq. 6 and B2. Put the two whole-leaf resistances in series.
     glw = mol_to_ms(s.Gₗw, env.T, env.P, c.R, c.K₀)
@@ -74,7 +80,7 @@ function PlantSimEngine.run!(m::SteadyLeafEnergy, s, env, c=PlantMeteo.Constants
         transfer=gtw * 1000 * c.Mₕ₂ₒ / c.R, vapour=env.e / (env.T - c.K₀), latent=env.λ)
     f = _surface_solution(p, c, context)
     abs(f.residual) <= _literal(f.T, 0.01) ||
-        throw(DomainError(f.residual, "No resolved leaf energy balance in [-80, 100] °C"))
+        return _steady_failure(s, context, f.residual)
     s.Tₗ, s.Rn, s.Ra_LW_f, s.H, s.λE = f.T, f.Rn, f.Rn - s.Ra_SW_f, f.H, f.latent
     return nothing
 end

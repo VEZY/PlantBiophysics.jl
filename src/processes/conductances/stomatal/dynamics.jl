@@ -56,14 +56,24 @@ PlantSimEngine.Authoring.parameter_metadata(::StomatalDynamics) = (
         unit=:mol_co2_per_m2_per_s, domain=(minimum=0,)),
 )
 
-function PlantSimEngine.run!(m::StomatalDynamics, status, environment,
-    constants=PlantMeteo.Constants(), context=nothing)
+function _check_stomatal_state(status)
     target, previous = status.Gₛ, status.Gₛ_dynamic
     isfinite(target) && target >= 0 && isfinite(previous) && previous >= 0 ||
         throw(ArgumentError("Gₛ and Gₛ_dynamic must be finite and nonnegative"))
+    return nothing
+end
+
+function _stomatal_seconds(status, environment, context)
+    _check_stomatal_state(status)
     hasproperty(environment, :duration) ||
         throw(ArgumentError("StomatalDynamics requires an environment duration"))
-    seconds = PlantMeteo.positive_duration_seconds(environment.duration)
+    return PlantMeteo.positive_duration_seconds(environment.duration)
+end
+
+function PlantSimEngine.run!(m::StomatalDynamics, status, environment,
+    constants=PlantMeteo.Constants(), context=nothing)
+    seconds = _stomatal_seconds(status, environment, context)
+    target, previous = status.Gₛ, status.Gₛ_dynamic
     # Keep small opening increments and the tail of a long closure accurate.
     if target >= previous
         x = oftype(m.opening_s, seconds) / m.opening_s

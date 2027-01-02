@@ -109,6 +109,11 @@ the space freed by release. The outputs report interval means. Each
 leaf retains its own end-of-interval stock and satisfies
 `Δmalate = (A − carbon_gain) × duration_in_seconds`.
 
+With the [GPU executor](../simulation/several_objects_simulation.md#Run-the-same-leaves-on-a-GPU),
+each work item reads the previous stock of its leaf and writes the new
+stock once. A custom model that generates the four input rates needs its
+own GPU method to run the whole scene in strict mode.
+
 !!! note "Scope"
     The application supplies the timing and potential fluxes. The model
     omits the Photo3 oscillator, stomatal regulation and biochemical

@@ -18,8 +18,8 @@ Pkg.add(["PlantSimEngine", "PlantMeteo", "Metal"])
 
 This example uses Metal on Apple silicon. The engine also accepts
 `CUDA`, `AMDGPU` and `oneAPI`. To try another driver, replace `Metal`
-in the installation and import steps. The common tests have run on Apple
-silicon and an NVIDIA A100. On NVIDIA, the tested combination was
+in the installation and import steps. The original leaf tests have run on
+Apple silicon and an NVIDIA A100. On NVIDIA, the tested combination was
 CUDA.jl 6.6.0 with KernelAbstractions.jl 0.10.9.
 
 ```julia
@@ -103,6 +103,10 @@ for Float16 parameters and the strict-mode error. A longer run advances
 scenes can miss. Additional cases exercise
 light interception, organ respiration, standalone gas exchange, and the four
 transport models coupled to Monteith through a cuticular pathway.
+The [C₄ tests](c4.jl) cover prescribed and coupled CO₂, both with and
+without mesophyll resistance. The [steady tests](steady.jl) pass water
+conductance from Buckley to SteadyLeafEnergy. The [dynamic tests](dynamic.jl)
+check the carbon budget and stomatal relaxation over multiple steps.
 The [Metal tests](../metal/README.md) cover growth, spatial weather,
 compiled kernel inspection and timing. Run the common test on each target
 GPU before claiming hardware support.

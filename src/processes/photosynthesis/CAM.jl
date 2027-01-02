@@ -79,18 +79,36 @@ PlantSimEngine.Authoring.parameter_metadata(::CAMCarbonBalance) = (
         unit=:micromol_co2_per_m2, domain=(minimum=0,)),
 )
 
-function PlantSimEngine.run!(m::CAMCarbonBalance, status, environment,
-    constants=PlantMeteo.Constants(), context=nothing)
-    stock = status.malate
-    fixation, release = status.cam_fixation, status.cam_release
-    direct, respiration = status.A_sc, status.R_dv
-    all(isfinite, (stock, fixation, release, direct, respiration)) &&
-        0 <= stock <= m.capacity && fixation >= 0 && release >= 0 && respiration >= 0 ||
+function _check_cam_state(capacity, s)
+    all(isfinite, (s.malate, s.cam_fixation, s.cam_release, s.A_sc, s.R_dv)) &&
+        s.malate >= 0 && _within_capacity(s.malate, capacity) &&
+        s.cam_fixation >= 0 && s.cam_release >= 0 && s.R_dv >= 0 ||
         throw(ArgumentError("CAM requires a bounded stock and finite rates. Only A_sc may be negative."))
+    return nothing
+end
+
+function _cam_seconds(m, status, environment, context)
+    _check_cam_state(m.capacity, status)
     hasproperty(environment, :duration) ||
         throw(ArgumentError("CAMCarbonBalance requires an environment duration"))
     dt = oftype(m.capacity, PlantMeteo.positive_duration_seconds(environment.duration))
     isfinite(dt) && dt > 0 || throw(ArgumentError("CAM interval outside representable range"))
+    return dt
+end
+
+function _check_cam_fluxes(uptake, gain, context)
+    all(isfinite, (uptake, gain)) || throw(DomainError((uptake, gain), "CAM flux overflow"))
+    return nothing
+end
+
+function PlantSimEngine.run!(m::CAMCarbonBalance, status, environment,
+    constants=PlantMeteo.Constants(), context=nothing)
+    dt = _cam_seconds(m, status, environment, context)
+    # A store filled on the device can be exactly Float32(capacity), slightly
+    # above the limit when a higher-precision CPU resumes the simulation.
+    stock = min(status.malate, m.capacity)
+    fixation, release = status.cam_fixation, status.cam_release
+    direct, respiration = status.A_sc, status.R_dv
 
     # Limit only the excess flux. When both pathways operate, the smaller
     # flux continues even if the vacuole fills or empties during the interval.
@@ -110,7 +128,7 @@ function PlantSimEngine.run!(m::CAMCarbonBalance, status, environment,
     via_store = fixation - respiration
     uptake = direct + via_store
     gain = direct + release - respiration
-    all(isfinite, (uptake, gain)) || throw(DomainError((uptake, gain), "CAM flux overflow"))
+    _check_cam_fluxes(uptake, gain, context)
     status.A_sv = via_store
     status.A_vc = release
     status.A = uptake

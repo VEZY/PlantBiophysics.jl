@@ -30,6 +30,38 @@ In this example, the difference in water vapour mole fractions is
 0.3 mol m⁻² s⁻¹ gives 3 mmol m⁻² s⁻¹, half the specified maximum.
 This calculation assumes negligible boundary-layer resistance.
 
+## Use the water conductance to predict temperature
+
+With prescribed carbon inputs and vapour pressure difference, Buckley
+can supply `Gₗw` to [`SteadyLeafEnergy`](@ref). PlantSimEngine runs the
+two applications in order. The estimated temperature does not change
+the supplied `Dₗ` in this calculation.
+
+```@example buckley
+air = Atmosphere(T=25.0, P=100.0, Wind=1.0, Rh=0.6, duration=Minute(5))
+function canopy(n)
+    leaves = [Object(i; scale=:Leaf, status=Status(A=5.3, Aₘ=20.0, Dₗ=1.0,
+        Ra_SW_f=100.0 * mod1(i, 4), Ri_LW_f=2 * black_body(air.T), Gbₕ=0.015))
+        for i in 1:n]
+    CompositeModel(leaves...; environment=air, applications=(
+        ModelSpec(stomata; on=Many(scale=:Leaf)),
+        ModelSpec(SteadyLeafEnergy(); on=Many(scale=:Leaf)),
+    ))
+end
+result = run!(canopy(4))
+[(final_state(result, i).Gₗw, final_state(result, i).Tₗ) for i in 1:4]
+```
+
+For a larger canopy, import the driver for your device and use the same
+model declarations. With PlantSimEngine 0.16.1 or later, strict execution
+reports an error if either batch cannot run on the device.
+
+```julia
+import Metal  # or CUDA, AMDGPU or oneAPI
+gpu = run!(canopy(2048); executor=PlantSimEngine.GPU(strict=true))
+final_state(gpu, 1).Tₗ
+```
+
 ## Parameters and units
 
 The model uses the equations

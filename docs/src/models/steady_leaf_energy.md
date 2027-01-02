@@ -27,6 +27,10 @@ As the water pathway closes, evaporative cooling falls. The warmer leaf
 loses more heat by convection and longwave emission. Setting `Gₗw=0` seals
 all water pathways, including any cuticular contribution.
 
+To supply `Gₗw` from another model, see the
+[Buckley canopy example](buckley.md#Use-the-water-conductance-to-predict-temperature).
+It runs both applications on the CPU or with the optional GPU executor.
+
 ## Specifying forcing per unit leaf area
 
 Use the area of **one face** as the denominator throughout. The chamber

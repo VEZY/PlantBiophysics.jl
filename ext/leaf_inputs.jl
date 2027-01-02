@@ -44,6 +44,33 @@ _leaf_model(m::PB.Tuzet{<:LeafFloat}) = PB.Tuzet(_float_fields(m)...)
 _leaf_model(m::PB.Fvcb{<:LeafFloat}) = PB.Fvcb(_float_fields(m)...)
 _leaf_model(m::PB.ConstantAGs{<:LeafFloat}) = PB.ConstantAGs(_leaf_float(m.A))
 
+# Buckley takes a prescribed carbon state. It cannot supply an affine
+# stomatal law as a child of FvCB or C4.
+_leaf_model(m::PB.Buckley{<:LeafFloat}) = PB.Buckley(
+    Emax_mmol=_leaf_float(m.Emax_mmol), p_nmol=_leaf_float(m.p_nmol), b0=_leaf_float(m.b0))
+_inputs_for(::PB.Buckley) = _buckley_inputs
+function _buckley_inputs(m, s)
+    fields = _external_inputs(m, s)
+    isnothing(fields) && return nothing
+    # Distinct assimilation rates can round to the same device value.
+    s.A <= s.Aₘ && s.Dₗ >= 0 ||
+        throw(DomainError((s.A, s.Aₘ, s.Dₗ), "Buckley requires A ≤ Aₘ and nonnegative Dₗ"))
+    return fields
+end
+_leaf_inputs(::PB.Buckley, s) = nothing
+function PB._buckley_failure(status, ::PSE.KernelContext, gsw)
+    status.Gₗw = NaN32
+    return nothing
+end
+
+_leaf_model(m::PB.SteadyLeafEnergy{<:LeafFloat}) =
+    PB.SteadyLeafEnergy(aₛₕ=m.aₛₕ, aₛᵥ=m.aₛᵥ, ε=_leaf_float(m.ε))
+_leaf_inputs(m::PB.SteadyLeafEnergy, s) = _external_inputs(m, s)
+function PB._steady_failure(s, ::PSE.KernelContext, residual)
+    s.Rn = NaN32
+    return nothing
+end
+
 function _leaf_model(m::PB.Monteith{<:LeafFloat,<:Integer})
     0 < m.maxiter <= typemax(Int32) || throw(DomainError(m.maxiter,
         "maxiter must be positive and exactly representable in the leaf output"))
@@ -114,6 +141,8 @@ function PB._surface_failure(s, ::PSE.KernelContext, residual)
 end
 
 function _leaf_model(m::PB.CuticularConductance{M,<:LeafFloat}) where {M}
+    # The wrapper itself evaluates an affine coupling, even as a root.
+    m.stomata isa PB.Buckley && return nothing
     inner = _leaf_model(m.stomata)
     isnothing(inner) && return nothing
     return PB.CuticularConductance(inner; gcw=_leaf_float(m.gcw), co2_ratio=_leaf_float(m.co2_ratio))

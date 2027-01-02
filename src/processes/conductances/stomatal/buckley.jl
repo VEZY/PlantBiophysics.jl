@@ -58,16 +58,21 @@ PlantSimEngine.Authoring.model_metadata(::Buckley) = (
 gs_coupling(::Buckley, status, environment, constants=nothing, context=nothing) =
     throw(ArgumentError("Buckley requires supplied A and Aₘ. The affine stomatal solver cannot represent Eq. 5."))
 
+function _buckley_failure(status, context, gsw)
+    isnothing(gsw) && throw(ArgumentError("Buckley requires finite A ≤ Aₘ and 0 ≤ Dₗ < P"))
+    throw(DomainError(gsw, "Nonfinite stomatal water conductance"))
+end
+
 function PlantSimEngine.run!(m::Buckley, status, environment,
     constants=PlantMeteo.Constants(), context=nothing)
     A, Am, D, P = status.A, status.Aₘ, status.Dₗ, environment.P
     all(isfinite, (A, Am, D, P)) && Am >= A && 0 <= D < P ||
-        throw(ArgumentError("Buckley requires finite A ≤ Aₘ and 0 ≤ Dₗ < P"))
+        return _buckley_failure(status, context, nothing)
     b = (Am - A) + m.b0
     # Δw in mmol/mol makes b*Δw numerically comparable to p in nmol m⁻² s⁻¹.
     Δw = 1000 * (D / P)
     gsw = m.Emax_mmol * b / (m.p_nmol + b * Δw)
-    isfinite(gsw) || throw(DomainError(gsw, "Nonfinite stomatal water conductance"))
+    isfinite(gsw) || return _buckley_failure(status, context, gsw)
     status.Gₛ = gsw_to_gsc(gsw, constants.Gsc_to_Gsw)
     status.Gₗw = gsw
     return nothing

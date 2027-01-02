@@ -15,8 +15,10 @@
 - `Buckley` evaluates stomatal conductance at supplied carbon inputs.
   `StomatalDynamics` tracks a lagged response to a target without feeding it
   back into the instantaneous leaf balance. `CAMCarbonBalance` tracks a
-  malate pool with prescribed rates. These models and the new steady leaf
-  and C₄ models currently run on the CPU.
+  malate pool with prescribed rates.
+- All seven new models support the optional GPU executor. `C4` can run
+  inside Monteith with Medlyn, Tuzet or ConstantGs. With supplied carbon
+  inputs, `Buckley` can drive `SteadyLeafEnergy` in a separate application.
 - Fitting examples use CairoMakie. For equivalent Medlyn equations the
   conversion from CO₂ to water conductance scales the intercept and leaves
   the sensitivity parameter unchanged.

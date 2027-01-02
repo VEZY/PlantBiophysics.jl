@@ -77,10 +77,14 @@ function _c4_rate(B, V, K, Γ, gbs, Rd)
     return 2 * V * (B - gbs * Γ) / (supply + V + sqrt(discriminant)) - Rd
 end
 
-function _c4_kinetics(m, light, T, P, constants)
+# Keep the diagnostics on the host. An invalid trial on a device returns
+# nothing to the caller, which must invalidate the entire gas-exchange state.
+_c4_error(error, context) = throw(error())
+
+function _c4_kinetics(m, light, T, P, constants, context)
     isfinite(light) && light >= 0 &&
         isfinite(T) && T > constants.K₀ && isfinite(P) && P > 0 ||
-        throw(ArgumentError("C₄ requires finite aPPFD ≥ 0, Tₗ above absolute zero and P > 0"))
+        return _c4_error(() -> ArgumentError("C₄ requires finite aPPFD ≥ 0, Tₗ above absolute zero and P > 0"), context)
 
     # Table 1. Pressure in bar converts µmol/mol to µbar and mmol/mol to mbar.
     bar = P / 100
@@ -96,7 +100,7 @@ function _c4_kinetics(m, light, T, P, constants)
     # Eq. 50. Convert conductance per bar to a mole-fraction basis for diffusion.
     Gm = isinf(m.gmRef) ? m.gmRef : arrhenius(m.gmRef, 49_800, Tk, Tr, R) * bar
     isinf(m.gmRef) || (isfinite(Gm) && Gm > 0) ||
-        throw(DomainError(Gm, "Invalid mesophyll conductance"))
+        return _c4_error(() -> DomainError(Gm, "Invalid mesophyll conductance"), context)
     # Eqs. 31, 34–37. Absorptance is already included in aPPFD.
     Jmax = m.JMaxOpt * exp(-((T - 43) / 26)^2)
     ρ = (1 - m.fcyc) / (2 - m.fcyc)
@@ -120,11 +124,14 @@ end
 
 function PlantSimEngine.run!(m::C4Raw, status, environment,
     constants=PlantMeteo.Constants(), context=nothing)
-    isfinite(status.Cᵢ) && status.Cᵢ >= 0 || throw(ArgumentError("C4Raw requires finite Cᵢ ≥ 0"))
-    b = _c4_kinetics(m, status.aPPFD, status.Tₗ, environment.P, constants)
-    Cm = _c4_mesophyll(m, b, status.Cᵢ)
+    isfinite(status.Cᵢ) && status.Cᵢ >= 0 ||
+        return _c4_error(() -> ArgumentError("C4Raw requires finite Cᵢ ≥ 0"), context)
+    b = _c4_kinetics(m, status.aPPFD, status.Tₗ, environment.P, constants, context)
+    isnothing(b) && return nothing
+    Cm = _c4_mesophyll(m, b, status.Cᵢ, context)
+    isnothing(Cm) && return nothing
     s = _c4_exchange(m, Cm, b)
-    isfinite(s.A) || throw(DomainError(s.A, "Nonfinite C₄ assimilation"))
+    isfinite(s.A) || return _c4_error(() -> DomainError(s.A, "Nonfinite C₄ assimilation"), context)
     status.A = s.A
     return nothing
 end
@@ -168,22 +175,23 @@ PlantSimEngine.Authoring.model_metadata(m::C4) = merge(
     PlantSimEngine.Authoring.model_metadata(m.base),
     (hypothesis="Steady C₄ exchange coupled to stomatal CO₂ diffusion, with optional mesophyll resistance and no bundle sheath O₂ evolution.",))
 
-_c4_mesophyll(m, b, Ci) = isinf(b.Gm) ? Ci : _c4_bisect(m, b, Ci, _ -> b.Gm)
+_c4_mesophyll(m, b, Ci, context) = isinf(b.Gm) ? Ci : _c4_bisect(m, b, Ci, _ -> b.Gm, context)
 
-function _c4_solve(m, b, Cs, coupling)
+function _c4_solve(m, b, Cs, coupling, context)
     g0, slope, floor_gs = coupling.g0, coupling.slope, coupling.gs_min
     all(isfinite, (g0, slope, floor_gs)) && min(g0, slope, floor_gs) >= 0 ||
-        throw(ArgumentError("C4 needs a finite nonnegative affine stomatal law and floor"))
+        return _c4_error(() -> ArgumentError("C4 needs a finite nonnegative affine stomatal law and floor"), context)
     Cs = first(promote(float(Cs), g0, slope, floor_gs, b.Rd, b.Vj, b.bar))
     # For A > 0 and Gₛ = slope*A the gradient is known exactly. A fully
     # closed leaf would leave Cᵢ undetermined or cannot support its respiration.
     if iszero(g0) && iszero(floor_gs)
-        slope > 0 || throw(DomainError(coupling, "C4 requires a positive conductance"))
+        slope > 0 || return _c4_error(() -> DomainError(coupling, "C4 requires a positive conductance"), context)
         Ci = Cs - inv(slope)
-        Ci >= 0 || throw(DomainError(Ci, "C4 requires nonnegative intercellular CO₂"))
-        Cm = _c4_mesophyll(m, b, Ci)
+        Ci >= 0 || return _c4_error(() -> DomainError(Ci, "C4 requires nonnegative intercellular CO₂"), context)
+        Cm = _c4_mesophyll(m, b, Ci, context)
+        isnothing(Cm) && return nothing
         _c4_exchange(m, Cm, b).A > 0 ||
-            throw(DomainError(coupling, "C4 has no positive conductance solution"))
+            return _c4_error(() -> DomainError(coupling, "C4 has no positive conductance solution"), context)
         return Cm
     end
     # A single solve for the two resistances in series, even with finite Gm.
@@ -191,15 +199,15 @@ function _c4_solve(m, b, Cs, coupling)
         gs = max(floor_gs, g0 + slope * A)
         return gs / (1 + gs / b.Gm)
     end
-    return _c4_bisect(m, b, Cs, conductance)
+    return _c4_bisect(m, b, Cs, conductance, context)
 end
 
-function _c4_bisect(m, b, source, conductance)
-    source = first(promote(float(source), b.Gm, b.Rd, b.Vj, b.bar))
+function _c4_bisect(m, b, input, conductance, context)
+    source = first(promote(float(input), b.Gm, b.Rd, b.Vj, b.bar))
     if iszero(b.Vj)
-        g = conductance(-b.Rd)
-        g > 0 || throw(DomainError(g, "C4 respiration requires a CO₂ pathway"))
-        return source + b.Rd / g
+        dark_g = conductance(-b.Rd)
+        dark_g > 0 || return _c4_error(() -> DomainError(dark_g, "C4 respiration requires a CO₂ pathway"), context)
+        return source + b.Rd / dark_g
     end
 
     # A(Cm) and A / g(A) are nondecreasing. Allow Cm > source in low light.
@@ -223,30 +231,33 @@ function _c4_bisect(m, b, source, conductance)
             lo = Cm
         end
     end
-    throw(DomainError(source, "No converged C4 gas-exchange state"))
+    return _c4_error(() -> DomainError(source, "No converged C4 gas-exchange state"), context)
 end
 
 function PlantSimEngine.run!(m::C4, status, environment,
     constants=PlantMeteo.Constants(), context=nothing)
     Cs = status.Cₛ
-    isfinite(Cs) && Cs >= 0 || throw(ArgumentError("C4 requires finite Cₛ ≥ 0"))
+    isfinite(Cs) && Cs >= 0 ||
+        return _c4_error(() -> ArgumentError("C4 requires finite Cₛ ≥ 0"), context)
     stomata = PlantSimEngine.call_model(context, :stomatal_conductance)
     stomata isa CuticularConductance && !iszero(stomata.gcw) &&
-        throw(ArgumentError("C4 does not model cuticular CO₂ diffusion"))
+        return _c4_error(() -> ArgumentError("C4 does not model cuticular CO₂ diffusion"), context)
     coupling = gs_coupling(stomata, status, environment, constants, context)
-    b = _c4_kinetics(m.base, status.aPPFD, status.Tₗ, environment.P, constants)
-    Cm = _c4_solve(m.base, b, Cs, coupling)
+    b = _c4_kinetics(m.base, status.aPPFD, status.Tₗ, environment.P, constants, context)
+    isnothing(b) && return nothing
+    Cm = _c4_solve(m.base, b, Cs, coupling, context)
+    isnothing(Cm) && return nothing
     s = _c4_exchange(m.base, Cm, b)
     Ci = Cm + s.A / b.Gm
     Cc = Cm + (s.Vp - s.A - b.Rd / 2) / (m.base.gbs * b.bar) # Eq. 12
     all(isfinite, (s.A, Ci, Cc)) && Ci >= 0 && Cc >= 0 ||
-        throw(DomainError((s.A, Ci, Cc), "Invalid C4 gas-exchange state"))
+        return _c4_error(() -> DomainError((s.A, Ci, Cc), "Invalid C4 gas-exchange state"), context)
     status.A, status.Cᵢ, status.C꜀ = s.A, Ci, Cc
     PlantSimEngine.run_call!(context, :stomatal_conductance;
         sampled_environment=environment, publish=false)
     gs = max(coupling.gs_min, coupling.g0 + coupling.slope * s.A)
     rtol = 128 * max(eps(one(gs)), eps(one(status.Gₛ)))
     gs > 0 && isfinite(gs) && isapprox(status.Gₛ, gs; rtol, atol=0) ||
-        throw(ErrorException("C4 stomatal execution disagrees with gs_coupling"))
+        return _c4_error(() -> ErrorException("C4 stomatal execution disagrees with gs_coupling"), context)
     return nothing
 end

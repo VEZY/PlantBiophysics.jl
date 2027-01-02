@@ -225,18 +225,24 @@ The built-in models use a shared optional KernelAbstractions extension.
 | --- | --- | --- |
 | Light | `Beer`, `BeerShortwave`, `ConstantAbsorption` | Incident irradiance and model-specific canopy inputs |
 | Ground to leaf | `GroundToMeanLeafPPFD`, `GroundToMeanLeafShortwave` | Positive LAI and the corresponding absorbed ground flux |
-| Prescribed carbon | `ConstantA`, `FvcbRaw` | Independent applications with a prescribed rate or intercellular CO₂ |
+| Prescribed carbon | `ConstantA`, `FvcbRaw`, `C4Raw` | Independent applications with a prescribed rate or intercellular CO₂ |
 | Gas exchange | `Fvcb`, `FvcbIter`, `ConstantAGs` | Stomatal conductance on the same leaf |
+| C₄ gas exchange | `C4` | Couples to Medlyn, Tuzet or ConstantGs, with optional mesophyll resistance |
 | CO₂ transport | `FvcbMarquez`, `FvcbRectangularMarquez`, `JohnsonBerry`, `JohnsonBerryThermal` | Wrap the stomatal model in `CuticularConductance`, even for zero cuticle |
 | Conductance | `Medlyn`, `Tuzet`, `ConstantGs`, `CuticularConductance` | Supply leaf water potential for Tuzet |
+| Prescribed assimilation | `Buckley` | Supply `A`, `Aₘ`, `Dₗ` and atmospheric pressure |
+| Time-dependent conductance | `StomatalDynamics` | Update the previous conductance once per interval towards `Gₛ` |
+| CAM storage | `CAMCarbonBalance` | Update malate once per interval with prescribed fluxes |
 | Energy balance | `Monteith` | Couples to the gas exchange or transport rows above |
+| Steady temperature | `SteadyLeafEnergy` | Supply both conductances, e.g. `Gₗw` from Buckley and prescribed `Gbₕ` |
+| Non-transpiring organ | `SurfaceEnergy` | Carry water and temperature between intervals |
 | Maintenance | `Q10MaintenanceRespiration` | Organ mass and temperature, independently for each organ |
 
 `HydraulicLeafEnergy` and `SteadyPlantHydraulics` stay on the CPU.
 They sum demand across leaves and publish the accepted energy state after
 the plant water balance converges. A local unpublished trial cannot
 perform those operations. Energy balance with prescribed water
-conductance and either `ConstantA` or `FvcbRaw` also uses the CPU.
+conductance and `ConstantA`, `FvcbRaw` or `C4Raw` also uses the CPU.
 
 Use `PlantSimEngine.GPU(strict=true)` to catch a declined batch when testing
 a new combination. See [the two-leaf example](../simulation/several_objects_simulation.md).

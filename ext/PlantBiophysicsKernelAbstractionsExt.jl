@@ -9,6 +9,8 @@ import KernelAbstractions
 if isdefined(PSE, :run_kernel_batch!)
     include("leaf_batch.jl")
     include("leaf_inputs.jl")
+    include("c4.jl")
+    include("dynamic.jl")
     include("iterative.jl")
     include("light_models.jl")
 end
