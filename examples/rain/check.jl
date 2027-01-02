@@ -60,6 +60,7 @@ end
     @test_throws ArgumentError RainInterception(canopy(ground=true,overhang=0.5);
         pixel_size=0.01, toricity=false)
     @test_throws ArgumentError RainInterception(canopy(); pixel_size=1.1)
+    @test_throws ArgumentError RainInterception(canopy(); pixel_size=0.6)
     # Count the ground as a receiving plate. The whole domain is covered,
     # even when an integer number of requested pixels will not fit.
     for toricity in (true,false), pixel_size in (0.017,0.043)
@@ -75,12 +76,26 @@ end
     @test wrapped.rain_area[2] ≈ 0.25 atol=1e-6
 end
 
+@testset "Decimal plot boundaries in local and translated coordinates" begin
+    for x in (0., 100., 1000.)
+        scene = PlantGeom.make_scene(domain=(x,0.,x+0.3,1.)) do b
+            PlantGeom.add_object!(b,plate(x,x+0.3,1.); id=1,group="a",type="Plate")
+        end
+        for toricity in (true, false)
+            m = RainInterception(scene; pixel_size=0.01, toricity, object_id=(id,node)->"fruit")
+            @test m.rain_area[:fruit] ≈ 0.3 atol=1e-12
+            @test m.covered_area ≈ m.plot_area atol=1e-12
+        end
+    end
+end
+
 @testset "A tilted face and multiple components on a single organ" begin
     scene = PlantGeom.make_scene(domain=(0.,0.,1.,1.)) do b
         PlantGeom.add_object!(b,plate(0.,0.5,1.;rise=0.5); id=1,group="a",type="Plate")
         PlantGeom.add_object!(b,plate(0.5,1.,1.); id=2,group="a",type="Plate")
     end
-    m = RainInterception(scene; pixel_size=0.01,object_id=(id,node)->:fruit)
+    m = RainInterception(scene; pixel_size=0.01,
+        object_id=(id,node)->owner(id,node)==1 ? :fruit : "fruit")
     @test m.rain_area[:fruit] ≈ 1. atol=1e-6
     @test m.surface_area[:fruit] ≈ 0.5 + sqrt(0.5) atol=1e-6
     @test m.covered_area <= m.plot_area

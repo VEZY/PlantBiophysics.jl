@@ -40,6 +40,8 @@ For example, 12 mm/h over five minutes gives 1 mm. Each mm equals
 per weather interval. Each organ gets a `water_input` in kg/m² of surface
 equal to the depth times its `rain_area / surface_area`. Include sheltered
 organs with a zero rain area. The keys must match the target object IDs.
+PlantSimEngine treats `"fruit"`, `:fruit` and `ObjectId(:fruit)` as the same
+object. Use one key per object in each area map.
 
 ## Project a 3D scene once
 
@@ -53,11 +55,13 @@ rain = RainInterception(scene; pixel_size=0.002, toricity=false,
     object_id=(id, node) -> node.source_owner.source_instance_id)
 ```
 
-Use metres, a horizontal plot domain and meshes with computed area.
+Use local coordinates in metres, a horizontal plot domain and meshes with
+computed area. Choose a pixel size up to 0.5 m that fits both plot dimensions.
 For a finite plot, keep all vertices inside the domain. Use `toricity=true`
 for a repeating plot where overhanging meshes wrap around. In both cases
 the grid fits the plot, so the actual pixel dimensions may differ slightly
-from the requested size. Return `nothing` from `object_id` for the ground.
+from the requested size. The model applies each object's fraction of
+the raster to the declared plot area. Return `nothing` from `object_id` for the ground.
 The model adds areas of components with a common ID before distributing
 their combined water. Represent only the physical area over which the
 film spreads. Check convergence by halving the pixel size for narrow organs.

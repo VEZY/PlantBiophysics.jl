@@ -46,6 +46,14 @@ end
     end
     @test_throws ArgumentError run!(orchard(rain; ids=(:top,:bottom,:new)))
     @test_throws DomainError run!(orchard(rain; amounts=(-1.,)))
+
+    named = RainInterception(plot_area=1.,
+        rain_area=Dict("top"=>0.5, "bottom"=>0.25, "hidden"=>0.),
+        surface_area=Dict(ObjectId(id)=>v for (id,v) in rain.surface_area))
+    @test named.rain_area == rain.rain_area
+    @test final_state(run!(orchard(named; amounts=(0.2,))), :top).water_input ≈ 0.2
+    aliases = Dict{Any,Float64}("top"=>0.25, :top=>0.25)
+    @test_throws ArgumentError RainInterception(plot_area=1., rain_area=aliases, surface_area=aliases)
 end
 
 @testset "First contact area" begin
@@ -57,6 +65,11 @@ end
     @test sum(values(full.rain_area)) ≈ full.plot_area
     @test areas[:b] == 0.2
     @test eltype(full) == Float64
+    for (T, n) in ((Float32, 1000), (Float32, 10_000), (Float64, 10_000))
+        tiles = Dict(i=>T(1/n) for i in 1:n)
+        tiled = RainInterception(plot_area=one(T), rain_area=tiles, surface_area=tiles)
+        @test tiled.covered_area === one(T)
+    end
     @test_throws ArgumentError one_fruit("0.1",1.)
     @test_throws ArgumentError one_fruit(-1.,1.)
     @test_throws ArgumentError one_fruit(1.,0.)
