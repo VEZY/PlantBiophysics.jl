@@ -13,6 +13,11 @@ according to package conventions.
 - `data_start=column_names_start+2`: the row number to start reading data from. Default is 3 (`column_names_start+2`).
 - `kwargs...`: additional keyword arguments to pass to the CSV reader (*e.g.*, `decimal=','`).
 
+# Notes
+
+aPPFD is computed as `(PARtop - PARbot) * abs`. If the input has no `PARbot`
+column, `PARtop * abs` is used instead.
+
 # Returns
 
 A DataFrame containing the data read and transformed from the file(s). The units are the same than in the Walz output file, 
@@ -56,11 +61,16 @@ function read_walz(file; abs=0.85, column_names_start=1, data_start=column_names
 
     dropmissing!(df, :VPD)
 
+    # PARtop is the incident PAR; PARtop - PARbot is the PAR available for absorption.
+    par_transform = hasproperty(df, :PARbot) ?
+        [:PARtop, :PARbot] => ((top, bot) -> (top .- bot) .* abs) => :aPPFD :
+        :PARtop => (x -> x .* abs) => :aPPFD
+
     # Renaming variables to fit the standard in the package:
     transform!(
         df,
         :GH2O => :Gₛ, :ca => :Cₐ, :Tcuv => :T, :Pamb => :P, :rh => :Rh,
-        :PARtop => (x -> x .* abs) => :aPPFD, :ci => :Cᵢ, :Comment => :curve, :Tleaf => :Tₗ,
+        par_transform, :ci => :Cᵢ, :Comment => :curve, :Tleaf => :Tₗ,
         :VPD => :Dₗ
     )
 
